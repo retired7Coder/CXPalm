@@ -4,6 +4,32 @@ Public verification records exclude real conversation content, device identifier
 private deployment paths, credentials and raw logs. Tests use synthetic data unless
 explicitly described as deployment connectivity or public-byte checks.
 
+## 0.0.15 / build17
+
+- Desktop explicitly generates a two-minute, one-use QR pairing credential.
+  Android scans it, saves a revocable device authorization in encrypted storage
+  and connects without account/password entry. Existing manual login remains.
+  Only the ticket hash is stored; normal status and lifecycle logs omit the
+  credential. Redemption and device/audit creation commit in one transaction.
+- Tests cover expiry, replacement, account changes, concurrent redemption
+  through separate store connections, revocation, Origin enforcement, IP
+  allowlists, request bounds and rate limits. Uncertain pairing is not retried.
+  A QR encoder with automatic mask selection replaces the previous fixed-mask
+  encoder after the long pairing fixture exposed unreliable decoding.
+- Android project headers and the no-project header collapse independently.
+  Counts remain visible, new rows do not expand collapsed groups, and encrypted
+  preferences remember the state separately for each computer origin. Recent
+  view ignores collapsed groups; unread/archive filtering retains its scope.
+- Full Go tests/vet, Windows amd64 and macOS amd64/arm64 builds, 105 Node checks,
+  isolated Electron and Chromium checks pass. Android decodes the exact
+  desktop-generated pairing PNG; 98 unit tests pass with one publication-only
+  check pending release. APK/lint pass with zero errors and eleven warnings.
+  Package identity and signer remain unchanged; camera hardware stays optional
+  and the scanner activity remains unexported.
+- Physical camera scanning, Android-device interaction and macOS runtime
+  acceptance have not been performed. Deployment preserves existing device
+  authorizations, configuration and the pinned official desktop/update settings.
+
 ## 0.0.14 / build16
 
 - The desktop connection page generates a QR image locally containing only the

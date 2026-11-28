@@ -9,7 +9,7 @@ function fixture(){
  return {client,child,call};
 }
 test('only fixed operations and device IDs can cross the desktop boundary',()=>{
- for(const method of ['status','start','stop','login.get','diagnose'])assert.doesNotThrow(()=>validate(method));
+ for(const method of ['status','start','stop','login.get','qr-login.create','diagnose'])assert.doesNotThrow(()=>validate(method));
  assert.doesNotThrow(()=>validate('devices.revoke',{device:'a'.repeat(32)}));
  for(const args of [['pair.create',{}],['pair.status',{}],['pair.revoke',{}],['exec',{}],['status',{path:'secret'}],['start',{device:'a'.repeat(32)}],['devices.revoke',{device:'../../x'}],['status',[]]])assert.throws(()=>validate(...args));
 });

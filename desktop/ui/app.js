@@ -17,6 +17,7 @@ function localizeStatic(){
 }
 localizeStatic();
 let state={state:'unconfigured'},currentPage='overview',busy=false,backgroundRefresh=null,revoking='',lastError='',policyDirty=false;
+let pairing=null;
 let savedSettings=null,connectionDirty=false,startupDirty=false,loginSettings=null,loginDirty=false;
 let update={phase:'idle',currentVersion:'0.0.1',supported:false,release:null,message:tr('正在读取更新状态')};
 const events=[];
@@ -27,6 +28,7 @@ const errors={
  'Trusted proxy IP forwarding is not configured':tr('反向代理尚未安全配置客户端 IP 转发，请先完成代理配置。'),
  'Cannot enable IP policy for an external Agent; start the updated Agent from this window first':tr('不能保证外部 Agent 执行白名单。请先退出外部旧版，从本窗口启动新 Agent。'),
  'An enabled IP whitelist must contain an address or CIDR':tr('开启白名单前，至少填写一个 IP 或网段。'),
+ "Start this window's Agent before creating a QR login code":tr('请先启动本窗口的网关，再生成配对码。'),
 };
 function text(tag,value,className){const node=document.createElement(tag);node.textContent=value;if(className)node.className=className;return node;}
 function icon(name){const node=document.createElementNS('http://www.w3.org/2000/svg','svg'),use=document.createElementNS('http://www.w3.org/2000/svg','use');use.setAttribute('href','#icon-'+name);node.append(use);return node;}
@@ -37,6 +39,19 @@ function activity(message){events.unshift({message,time:new Date()});events.spli
 function renderActivity(){$('activity-list').replaceChildren(...events.map(item=>{const li=text('li',tr(item.message));li.append(text('time',item.time.toLocaleTimeString(languageUI.locale(),{hour:'2-digit',minute:'2-digit'})));return li;}));}
 function navigate(page){currentPage=page;document.querySelectorAll('[data-view]').forEach(node=>node.hidden=node.dataset.view!==page);document.querySelectorAll('[data-page]').forEach(node=>{node.classList.toggle('selected',node.dataset.page===page);if(node.dataset.page===page)node.setAttribute('aria-current','page');else node.removeAttribute('aria-current');});$('page-eyebrow').textContent=tr(titles[page][0]);$('page-title').textContent=tr(titles[page][1]);render();if(page==='devices')void run(loadDevices);if(page==='settings')void run(loadSettings);if(page==='updates')void updateAction(async()=>setUpdate(await api.updateStatus()));}
 function setState(value){state=value||{state:'unconfigured'};render();}
+function renderPairing(){
+ const running=state.state==='running',same=pairing?.id===state.qrLogin?.id&&pairing?.origin===state.origin;
+ const remaining=pairing?Math.max(0,Math.ceil(pairing.expires-Date.now()/1000)):0;
+ if(pairing&&(!remaining||same&&state.qrLogin?.used||!running||pairing.origin!==state.origin))pairing.qrCode='';
+ const qr=same&&running&&state.qrLogin?.available&&remaining>0&&typeof pairing?.qrCode==='string'&&pairing.qrCode.startsWith('data:image/png;base64,')?pairing.qrCode:'';
+ $('computer-qr').hidden=!qr;$('computer-qr-missing').hidden=!!qr;
+ if(qr&&$('computer-qr').getAttribute('src')!==qr)$('computer-qr').src=qr;
+ if(!qr)$('computer-qr').removeAttribute('src');
+ $('computer-qr-address').textContent=state.connectionURL||'';
+ $('computer-qr-status').textContent=qr?tr('配对码将在 {0} 秒后过期',remaining):same&&state.qrLogin?.used?tr('配对完成，已授权设备可直接连接。'):pairing?tr('配对码已失效，请重新生成。'):'';
+ $('generate-computer-qr').disabled=busy||!running;
+ $('generate-computer-qr').textContent=tr(pairing?'重新生成配对码':'生成免密配对码');
+}
 function render(){
  const configured=!!state.origin,running=state.state==='running',occupied=state.state==='occupied';
  const names={unconfigured:tr('尚未配置'),stopped:tr('Agent 已停止'),running:tr('Agent 运行中'),occupied:tr('外部端口占用'),error:tr('配置加载失败')};
@@ -48,11 +63,7 @@ function render(){
  for(const [id,value] of [['active-count',state.sessions?.active],['archive-count',state.sessions?.archived],['device-count',state.devices],['nav-devices',state.devices]])$(id).textContent=state.sessions?.error&&id.includes('count')&&id!=='device-count'?'—':value??'—';
  $('version').textContent='v'+(update.currentVersion||'0.0.1');$('fixture-label').hidden=!state.fixture;
  $('address').textContent=configured?state.origin+'/cxpalm/':tr('保存连接设置后显示');
- const qr=typeof state.connectionQRCode==='string'&&state.connectionQRCode.startsWith('data:image/png;base64,')?state.connectionQRCode:'';
- $('computer-qr').hidden=!qr;$('computer-qr-missing').hidden=!!qr;
- if(qr&&$('computer-qr').getAttribute('src')!==qr)$('computer-qr').src=qr;
- if(!qr)$('computer-qr').removeAttribute('src');
- $('computer-qr-address').textContent=qr?state.connectionURL||'':'';
+ renderPairing();
  $('config-path').textContent=state.configPath||tr('尚未选择');$('codex-home').textContent=state.codexHome||'—';$('listen').textContent=state.listen||'—';$('tunnel').textContent=configured?(state.sshConfigured?tr('已配置 SSH 反向隧道（不代表已连通）'):tr('未配置 SSH 反向隧道')):'—';
  for(const id of ['copy-address','open-web','reload-devices','diagnose'])$(id).disabled=busy||!configured;
  $('refresh').disabled=busy;$('refresh').setAttribute('aria-busy',String(busy));$('refresh-label').textContent=busy?(currentPage==='diagnostics'?tr('检测中'):tr('刷新中')):(currentPage==='diagnostics'?tr('重新检测'):tr('刷新状态'));$('refresh').setAttribute('aria-label',currentPage==='diagnostics'?tr('重新检测连接'):tr('刷新状态'));
@@ -91,7 +102,7 @@ async function loadDevices(){
  });
  if(!rows.length){const empty=text('div','','empty-state');empty.append(icon('phone'),text('h3',tr('目前没有有效授权')),text('p',tr('已撤销、过期及历史记录请查看“授权日志”；新设备请使用账号密码登录。')));rows.push(empty);}
  $('devices-list').replaceChildren(...rows);
- const names={login:tr('账号登录'),login_settings_changed:tr('更新登录账号'),paired:tr('历史设备授权'),connected:tr('连接已验证'),revoked:tr('撤销授权'),ip_policy_enabled:tr('开启 / 更新 IP 白名单'),ip_policy_disabled:tr('关闭 IP 白名单'),legacy_paired:tr('旧版授权创建记录'),legacy_revoked:tr('旧版授权（现已撤销；撤销时间未记录）'),legacy_expired:tr('旧版授权（现已过期）')};
+ const names={login:tr('账号登录'),login_settings_changed:tr('更新登录账号'),paired:tr('扫码配对授权'),connected:tr('连接已验证'),revoked:tr('撤销授权'),ip_policy_enabled:tr('开启 / 更新 IP 白名单'),ip_policy_disabled:tr('关闭 IP 白名单'),legacy_paired:tr('旧版授权创建记录'),legacy_revoked:tr('旧版授权（现已撤销；撤销时间未记录）'),legacy_expired:tr('旧版授权（现已过期）')};
  const eventRows=Array.isArray(logs)?logs.map(event=>{const row=text('div','','device-log');const detail=text('div','');detail.append(text('strong',names[event.action]||tr('授权事件')),text('p',event.name||tr('本机管理')));row.append(text('time',event.at?new Date(event.at*1000).toLocaleString(languageUI.locale()):tr('时间未记录')),detail,text('code',event.ip||tr('未记录远端 IP')));return row;}):[];
  $('device-logs').replaceChildren(...(eventRows.length?eventRows:[text('p',tr('还没有授权日志。'),'empty-state')]));
  if(!policyDirty){$('policy-enabled').checked=!!policy.enabled;$('policy-entries').value=(policy.entries||[]).join('\n');}
@@ -101,6 +112,11 @@ async function loadDevices(){
 
 async function chooseConfig(){const result=await api.chooseConfig();if(result){policyDirty=false;connectionDirty=false;savedSettings=null;loginSettings=null;loginDirty=false;$('account-password').value='';$('account-confirm').value='';setState(result);if(currentPage==='settings')await loadSettings();activity(tr('已选择本机配置'));toast(tr('配置已载入；Agent 不会自动启动'));}}
 $('start').addEventListener('click',()=>run(async()=>{setState(await api.invoke('start'));activity(tr('Agent 已启动，由本窗口管理'));}));
+$('generate-computer-qr').addEventListener('click',()=>run(async()=>{
+ const origin=state.origin,value=await api.invoke('qr-login.create'),current=await api.invoke('status');
+ if(current.origin!==origin)throw new Error(tr('连接地址已变化，请重新生成配对码。'));
+ pairing={...value,origin};setState(current);
+}));
 $('stop').addEventListener('click',()=>run(async()=>{const result=await api.invoke('stop');setState(result);if(!result.stopCancelled)activity(tr('本窗口的 Agent 已停止'));}));
 for(const id of ['choose-config','import-config'])$(id).addEventListener('click',()=>run(chooseConfig));
 $('hero-config').addEventListener('click',()=>navigate('settings'));
@@ -122,6 +138,7 @@ $('dismiss-notice').addEventListener('click',()=>$('notice').hidden=true);
 activity(tr('控制台已就绪，尚未启动 Agent'));
 void run(refresh);
 setInterval(refreshInBackground,5000);
+setInterval(renderPairing,1000);
 
 api.onChanged(refreshInBackground);
 

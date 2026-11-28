@@ -6,7 +6,7 @@ const events=new Set(['session-start','heartbeat','previous-session-unfinished',
 const reasons=new Set(['tray','application','update','test','settings-busy','clean-exit','abnormal-exit','crashed','oom','killed','integrity-failure','launch-failed','normal-exit','still-running','memory-eviction','uncaughtException','unhandledRejection']);
 const types=new Set(['Browser','GPU','Utility','Renderer','Zygote','Sandbox helper','Unknown']);
 const errorTypes=new Set(['Error','TypeError','RangeError','SyntaxError','ReferenceError','URIError','EvalError','AggregateError']);
-const methods=new Set(['status','start','stop','diagnose','devices','devices.revoke','device.logs','ip-policy.get','ip-policy.set','login.get','login.set','shutdown']);
+const methods=new Set(['status','start','stop','diagnose','devices','devices.revoke','device.logs','ip-policy.get','ip-policy.set','login.get','login.set','qr-login.create','shutdown']);
 const sessionReasons=new Set(['shutdown','close-app','critical','logoff']);
 const errorCodes=new Set(['EACCES','EPERM','ENOSPC','EDQUOT','EIO','EROFS','ENOENT','ENOTDIR','EEXIST','EBUSY','EMFILE','ENFILE']);
 

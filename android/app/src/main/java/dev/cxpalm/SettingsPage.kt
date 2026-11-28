@@ -199,7 +199,7 @@ import kotlinx.coroutines.Dispatchers
             OutlinedCard(modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(tr("添加电脑"), style = MaterialTheme.typography.titleSmall)
-                    Text(tr("在电脑设置登录账号，再输入 HTTPS 地址、账号和密码。"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(tr("扫描电脑新生成的配对码即可登录，也可手动输入地址和账号密码。"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     FilledTonalButton(onClick=scan,enabled=!client.loginBusy,modifier=Modifier.fillMaxWidth()) {Text(tr("扫码添加电脑"))}
                     TextButton(onClick=login,enabled=!client.loginBusy) {Text(tr("手动输入地址登录"))}
                 }

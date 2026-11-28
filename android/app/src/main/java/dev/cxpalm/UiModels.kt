@@ -4,6 +4,15 @@ import org.json.JSONObject
 import org.json.JSONArray
 import java.util.Locale
 
+internal data class SessionProjectGroup(val id: String, val name: String, val count: Int, val collapsed: Boolean, val rows: List<JSONObject>)
+internal fun sessionProjectGroups(sessions: List<JSONObject>, grouped: Boolean, unreadOnly: Boolean, archived: Boolean, collapsed: Set<String>): List<SessionProjectGroup> =
+    sessions.filter { !unreadOnly || archived || it.optBoolean("unread") }
+        .groupBy { if(grouped) it.optString("projectId").ifBlank { "none" } else "" }
+        .map { (id,rows) ->
+            val hidden=grouped && id in collapsed
+            SessionProjectGroup(id,rows.first().optString("projectName"),rows.size,hidden,if(hidden) emptyList() else rows)
+        }
+
 internal fun activeTurnId(snapshot: JSONObject?): String =
     objects(snapshot?.optJSONArray("turns")).lastOrNull {it.optString("status")=="inProgress"}?.let {it.optString("turnId").ifBlank {it.optString("id")}}.orEmpty()
 internal fun composerSourceMatches(source: ViewState, current: ViewState): Boolean =

@@ -30,18 +30,15 @@ type Response struct {
 	Error string `json:"error,omitempty"`
 }
 type Host struct {
-	config           config.Config
-	db               *store.Store
-	runtime          *agent.Runtime
-	desktopOK        *bool
-	diagnosedAt      int64
-	connectionURL    string
-	connectionQRCode string
+	config      config.Config
+	db          *store.Store
+	runtime     *agent.Runtime
+	desktopOK   *bool
+	diagnosedAt int64
 }
 
 func New(c config.Config, db *store.Store) *Host {
-	address, image := connectionQR(c.Origin)
-	return &Host{config: c, db: db, connectionURL: address, connectionQRCode: image}
+	return &Host{config: c, db: db}
 }
 func (h *Host) Close() {
 	if h.runtime != nil {
@@ -112,7 +109,11 @@ func (h *Host) status(ctx context.Context) (any, error) {
 			active++
 		}
 	}
-	return map[string]any{"version": config.Version, "state": state, "owned": state == "running", "origin": h.config.Origin, "connectionURL": h.connectionURL, "connectionQRCode": h.connectionQRCode, "listen": h.config.Listen, "codexHome": h.config.CodexHome, "sshConfigured": h.config.SSHHost != "", "desktopConnected": h.desktopOK, "diagnosedAt": h.diagnosedAt, "sessions": counts, "devices": active, "trustedProxyIP": h.config.TrustedProxyIP}, nil
+	pairing, err := h.db.QRLoginStatus()
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"version": config.Version, "state": state, "owned": state == "running", "origin": h.config.Origin, "connectionURL": connectionURL(h.config.Origin), "qrLogin": pairing, "listen": h.config.Listen, "codexHome": h.config.CodexHome, "sshConfigured": h.config.SSHHost != "", "desktopConnected": h.desktopOK, "diagnosedAt": h.diagnosedAt, "sessions": counts, "devices": active, "trustedProxyIP": h.config.TrustedProxyIP}, nil
 }
 func (h *Host) Execute(ctx context.Context, q Request) (any, error) {
 	if q.Login != nil && q.Method != "login.set" {
@@ -149,6 +150,19 @@ func (h *Host) Execute(ctx context.Context, q Request) (any, error) {
 		return h.status(ctx)
 	case "login.get":
 		return h.db.LoginSettings()
+	case "qr-login.create":
+		if !h.owned() || connectionURL(h.config.Origin) == "" {
+			return nil, errors.New("Start this window's Agent before creating a QR login code")
+		}
+		ticket, status, err := h.db.CreateQRLogin()
+		if err != nil {
+			return nil, err
+		}
+		_, image := connectionQR(h.config.Origin, ticket)
+		if image == "" {
+			return nil, errors.New("Cannot create QR login image")
+		}
+		return map[string]any{"id": status.ID, "qrCode": image, "expires": status.Expires}, nil
 	case "login.set":
 		if q.Login == nil {
 			return nil, errors.New("Login settings are required")

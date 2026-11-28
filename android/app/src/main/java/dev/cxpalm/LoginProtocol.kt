@@ -17,6 +17,13 @@ fun loginHTTPError(code: Int): String = when(code) {
     404 -> "请先更新电脑上的 CXPalm 网关以使用账号登录。"
     else -> "登录暂不可用，请稍后重试。"
 }
+internal fun qrLoginHTTPError(code: Int): String = when(code) {
+    401 -> "配对码已过期、已使用或已被替换，请在电脑重新生成。"
+    404 -> "请先更新电脑上的 CXPalm，再生成免密配对二维码。"
+    403 -> "电脑拒绝配对，请检查 HTTPS 地址和 IP 白名单。"
+    429 -> "配对尝试过多，请稍后重新生成二维码再试。"
+    else -> "配对暂不可用，请在电脑重新生成二维码后再试。"
+}
 fun loginComputer(body: String, origin: String, name: String, remember: Boolean, now: Long=System.currentTimeMillis()/1000): Computer {
     require(body.length<=16384)
     val value=JSONObject(body);val device=value.getJSONObject("device")

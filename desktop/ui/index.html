@@ -54,7 +54,7 @@
 </section>
 <section data-view="connect" class="page-view" hidden>
 <article class="card"><span class="eyebrow">SIGN IN. STAY CONNECTED.</span><h2>一个账号，连接你的设备。</h2><p>在设置中创建登录账号，再在网页或 App 输入账号密码。勾选记住登录后，30 天内无需重新输入。密码仅保存在本机的加盐哈希中，登录凭据可在授权设备里撤销。</p><button class="button primary" id="go-login-settings">设置登录账号<svg><use href="#icon-arrow"/></svg></button></article>
-<article class="card computer-qr-card"><div><span class="eyebrow">SCAN YOUR COMPUTER</span><h2>App 扫码添加电脑</h2><p>打开 App 的「扫码添加电脑」，扫描右侧二维码。核对地址后，输入这台电脑的账号和密码。</p><p class="muted">二维码只包含连接地址，不包含账号、密码或登录凭据。电脑需保持网关开启。</p><code id="computer-qr-address" class="computer-qr-address"></code><p id="computer-qr-missing" class="muted">保存有效的 HTTPS 连接地址后显示二维码。</p></div><img id="computer-qr" alt="电脑连接地址二维码" width="240" height="240" hidden></article>
+<article class="card computer-qr-card"><div><span class="eyebrow">SCAN. PAIR. CONNECT.</span><h2>App 扫码免密配对</h2><p>点击生成配对码，再用 App「扫码添加电脑」扫描，即可直接登录，无需输入账号密码。</p><p class="muted">配对码两分钟有效、仅能使用一次；重新生成会使旧码失效。仅向你信任的设备展示，配对后可在「授权设备」中撤销。</p><code id="computer-qr-address" class="computer-qr-address"></code><p id="computer-qr-missing" class="muted">先启动本窗口的网关，再生成一次性配对码。</p><p id="computer-qr-status" class="muted"></p><button id="generate-computer-qr" class="button primary">生成免密配对码</button></div><img id="computer-qr" alt="一次性免密配对二维码，请勿分享" width="240" height="240" hidden></article>
 </section>
 <section data-view="devices" class="page-view" hidden>
 <article class="card devices-panel"><div class="section-heading"><div><span class="eyebrow">TRUSTED DEVICES</span><h2>只留下，你信任的设备。</h2><p class="muted">有效授权与历史记录分开。撤销不会删除会话或停止官方桌面任务。</p></div><button id="reload-devices" class="button outline"><svg><use href="#icon-refresh"/></svg>同步授权</button></div>

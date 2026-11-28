@@ -2,15 +2,22 @@ package dev.cxpalm
 
 import com.journeyapps.barcodescanner.CaptureActivity
 import com.journeyapps.barcodescanner.ScanOptions
+import java.net.URI
 
 class ComputerScannerActivity : CaptureActivity()
 
-// 扫描结果只用来填写地址，不接受账号、令牌、配对片段或任意跳转链接。
-internal fun scannedComputerOrigin(value: String): String {
+internal class ComputerQR(val origin: String, val ticket: String) {
+    override fun toString() = "ComputerQR(origin=$origin, ticket=<redacted>)"
+}
+
+// 只识别本应用的一次性配对片段，不打开链接，也不把凭据放入 HTTP 地址。
+internal fun scannedComputer(value: String): ComputerQR {
     require(value.length in 1..2048 && value.none { it.isISOControl() }) {
-        "二维码不是有效的 CXPalm 电脑地址，请扫描电脑「连接与登录」中的二维码。"
+        "这不是有效的免密配对码，请在电脑更新 CXPalm 并重新生成二维码。"
     }
-    return loginOrigin(value)
+    val uri=URI(value)
+    require(uri.path=="/cxpalm/" && uri.rawFragment?.matches(Regex("cxpalm-pair=[0-9a-f]{64}"))==true)
+    return ComputerQR(loginOrigin(value.substringBefore('#')),uri.rawFragment!!.removePrefix("cxpalm-pair="))
 }
 
 internal fun computerScanOptions(prompt: String): ScanOptions = ScanOptions()

@@ -144,8 +144,8 @@ import io.github.u702165405.cxpalm.R
         }
         Text(tr("桌面还在。\n灵感随行。"), style = MaterialTheme.typography.headlineLarge)
         Text(tr("连接电脑上的官方 Codex，继续同一个会话。你的主会话始终由原桌面执行。"), style = MaterialTheme.typography.bodyLarge)
-        Button(onClick = login, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(if (busy) tr("正在登录…") else tr("账号登录")) }
-        OutlinedButton(onClick=scan,enabled=!busy,modifier=Modifier.fillMaxWidth().heightIn(min=52.dp)) {Text(tr("扫码添加电脑"))}
-        Text(tr("电脑需保持 Codex 与 CXPalm 网关开启。在电脑设置登录账号，网页与 App 可记住登录 30 天。"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Button(onClick=scan,enabled=!busy,modifier=Modifier.fillMaxWidth().heightIn(min=56.dp)) {Text(tr("扫码添加电脑"))}
+        OutlinedButton(onClick=login,enabled=!busy,modifier=Modifier.fillMaxWidth().heightIn(min=52.dp)) {Text(tr("账号登录"))}
+        Text(tr("电脑需保持 Codex 与 CXPalm 网关开启。生成一次性配对码后，App 扫码直接登录，也可使用账号密码登录。"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

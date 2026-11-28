@@ -24,7 +24,7 @@ class LoginProtocolTest {
         assertFalse(bridge.contains("/api/v1/pair"));assertFalse(bridge.contains("parsePairingLink"))
         assertFalse(java.io.File(main,"java/dev/cxpalm/PalmApp.kt").readText().contains("旧版配对"))
     }
-    @Test fun desktopQRCodeDecodesToAddressWithoutCredentials() {
+    @Test fun desktopQRCodeDecodesToOneTimePairingTicket() {
         // Android 编译桩不含桌面 ImageIO，测试在宿主 JVM 上读取服务端生成的原图。
         val image=Class.forName("javax.imageio.ImageIO").getMethod("read",java.io.File::class.java)
             .invoke(null,java.io.File("../../internal/control/testdata/computer-qr.png"))
@@ -36,12 +36,16 @@ class LoginProtocolTest {
         val result=com.google.zxing.MultiFormatReader().decode(
             com.google.zxing.BinaryBitmap(com.google.zxing.common.HybridBinarizer(source)))
         assertEquals(com.google.zxing.BarcodeFormat.QR_CODE,result.barcodeFormat)
-        assertEquals("https://cxpalm.example.test/cxpalm/",result.text)
-        assertEquals("https://cxpalm.example.test",scannedComputerOrigin(result.text))
-        for(value in listOf("https://host.test","https://host.test/","https://host.test:9443/cxpalm","https://[2001:db8::1]:9443/cxpalm/"))
-            assertEquals(loginOrigin(value),scannedComputerOrigin(value))
-        for(value in listOf("http://host.test","https://user:secret@host.test","https://host.test/?token=abc","https://host.test/?","https://host.test/#","https://host.test/#pair=abc","https://host.test/other","javascript:alert(1)","{\"token\":\"abc\"}","https://host.test:0","https://host.test:65536","https://host.test/\n","https://host.test/\u0000","x".repeat(2049)))
-            assertTrue(value,runCatching {scannedComputerOrigin(value)}.isFailure)
+        val ticket="c".repeat(64)
+        assertEquals("https://cxpalm.example.test/cxpalm/#cxpalm-pair=$ticket",result.text)
+        val qr=scannedComputer(result.text)
+        assertEquals("https://cxpalm.example.test",qr.origin)
+        assertEquals(ticket,qr.ticket)
+        assertFalse(qr.toString().contains(ticket))
+        for(origin in listOf("https://host.test","https://host.test:9443","https://[2001:db8::1]:9443"))
+            assertEquals(origin,scannedComputer("$origin/cxpalm/#cxpalm-pair=$ticket").origin)
+        for(value in listOf("http://host.test/cxpalm/#cxpalm-pair=$ticket","https://user:secret@host.test/cxpalm/#cxpalm-pair=$ticket","https://host.test/cxpalm/?q=1#cxpalm-pair=$ticket","https://host.test/cxpalm/#cxpalm-pair=${ticket}c","https://host.test/cxpalm/#pair=$ticket","https://host.test","https://host.test/cxpalm/","https://host.test/other#cxpalm-pair=$ticket","javascript:alert(1)","{\"token\":\"abc\"}","https://host.test:0/cxpalm/#cxpalm-pair=$ticket","https://host.test:65536/cxpalm/#cxpalm-pair=$ticket","https://host.test/\n","https://host.test/\u0000","x".repeat(2049)))
+            assertTrue(value,runCatching {scannedComputer(value)}.isFailure)
     }
     @Test fun trustedAddressAndBoundedLifetime() {
         assertEquals("https://host.test",loginOrigin("https://host.test/cxpalm/"))

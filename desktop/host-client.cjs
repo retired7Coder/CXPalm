@@ -1,7 +1,7 @@
 const {spawn} = require('node:child_process');
 const {EventEmitter} = require('node:events');
 const {randomUUID} = require('node:crypto');
-const methods = new Set(['status','start','stop','devices','devices.revoke','device.logs','ip-policy.get','ip-policy.set','login.get','login.set','diagnose','shutdown']);
+const methods = new Set(['status','start','stop','devices','devices.revoke','device.logs','ip-policy.get','ip-policy.set','login.get','login.set','qr-login.create','diagnose','shutdown']);
 function validate(method, args = {}) {
   if (!methods.has(method) || !args || typeof args !== 'object' || Array.isArray(args)) throw new Error('不支持的桌面操作。');
   if(method==='login.set'){

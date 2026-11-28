@@ -2,7 +2,7 @@
 process.env.CXPALM_DESKTOP_FIXTURE='1';process.env.CXPALM_DESKTOP_SMOKE='1';
 const {app,dialog}=require('electron');const path=require('node:path');const fs=require('node:fs/promises');const assert=require('node:assert/strict');
 dialog.showMessageBox=async()=>({response:1});
-const output=path.resolve(__dirname,'../../.local/desktop-ui-tests');
+const output=process.env.CXPALM_UI_TEST_OUTPUT||path.resolve(__dirname,'../../.local/desktop-ui-tests');
 app.setPath('userData',path.resolve(__dirname,'../../.local/desktop-ui-profile-'+process.pid));app.disableHardwareAcceleration();
 const fixture=require('./fixture.cjs'),createFixture=fixture.create;
 let statusDelay=null,statusReads=0,fixtureClient,fixtureCreates=0,startRequests=0;
@@ -32,10 +32,16 @@ async function capture(win,name){await new Promise(resolve=>setTimeout(resolve,2
  assert.equal(await evaluate(win,"document.getElementById('fixture-label').hidden"),false);
  await click(win,'start');await wait(win,"document.getElementById('global-status').textContent.includes('运行中')");await capture(win,'overview');
  await click(win,'go-connect');assert.equal(await evaluate(win,"document.querySelector('#create-pair,#legacy-desktop-pair')===null"),true);
+ assert.equal(await evaluate(win,"document.getElementById('computer-qr').hidden"),true);
+ await click(win,'generate-computer-qr');
  await wait(win,"!document.getElementById('computer-qr').hidden&&document.getElementById('computer-qr').naturalWidth>0");
  assert.equal(await evaluate(win,"document.getElementById('computer-qr-address').textContent"),'https://cxpalm.example.test/cxpalm/');
  assert.equal(await evaluate(win,"document.getElementById('computer-qr').src.startsWith('data:image/png;base64,')"),true);
  await capture(win,'account-connect');
+ fixtureClient.consumeQR();await click(win,'refresh');
+ await wait(win,"document.getElementById('computer-qr').hidden&&document.getElementById('computer-qr-status').textContent.includes('配对完成')");
+ assert.equal(await evaluate(win,"document.getElementById('computer-qr').hasAttribute('src')"),false);
+ await click(win,'generate-computer-qr');await wait(win,"!document.getElementById('computer-qr').hidden");
  await evaluate(win,"document.querySelector('[data-page=devices]').click()");await wait(win,"document.querySelectorAll('.device-row').length===2");
  assert.equal(await evaluate(win,"document.querySelectorAll('.device-row img').length"),0);
  assert.ok((await evaluate(win,"document.getElementById('devices-list').textContent")).includes('<img'));
@@ -83,4 +89,4 @@ async function capture(win,name){await new Promise(resolve=>setTimeout(resolve,2
  assert.equal(await evaluate(win,'document.documentElement.scrollWidth<=window.innerWidth'),true);
  assert.deepEqual(problems,[]);console.log('PASS: isolated Electron window, sandbox, start/stop UI, account login, nonblocking status polling, safe device names, confirmed revocation, diagnostics and 900px layout');
  console.log('Screenshots: '+output);await fs.writeFile(path.join(output,'result.json'),JSON.stringify({passed:true,isolated:true,scenarios:['sandbox','start-stop','account-login','account-input-during-polling','account-save-during-polling','device-text-safety','device-revocation','authorization-log-separation','ip-policy-enable-disable','diagnostic-refresh','diagnostics','compact-layout','connection-settings','independent-startup-switches','save-without-start','running-config-guard','settings-compact']}));await desktop.closeForTest();
-})().catch(error=>{console.error(error);app.exit(1);});
+})().catch(async error=>{console.error(error);await fs.mkdir(output,{recursive:true});await fs.writeFile(path.join(output,'failure.json'),JSON.stringify({passed:false,error:String(error),stack:error.stack}));app.exit(1);});

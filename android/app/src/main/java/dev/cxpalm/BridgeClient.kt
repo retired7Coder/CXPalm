@@ -101,31 +101,52 @@ class BridgeClient(context: Context) {
         try {
             val origin=loginOrigin(address)
             require(username.isNotBlank() && username.toByteArray(Charsets.UTF_8).size<=80 && password.isNotEmpty() && password.toByteArray(Charsets.UTF_8).size<=256) { "请输入有效的账号和密码。" }
+            val request=Request.Builder().url("$origin/api/v1/login").header("Origin",origin)
+                .post(JSONObject().put("username",username.trim()).put("password",password).put("remember",remember).put("name","Android App").toString().toRequestBody("application/json".toMediaType())).build()
+            submitLogin(request,origin,name,remember,false,done)
+        }catch(e: Exception){loginBusy=false;reportError(e.message ?: "请输入有效的账号和密码。")}
+    }
+    internal fun qrLogin(qr: ComputerQR, done: () -> Unit) {
+        if(loginBusy)return
+        try {
+            val origin=loginOrigin(qr.origin)
+            require(qr.ticket.matches(Regex("[0-9a-f]{64}")))
+            val request=Request.Builder().url("$origin/api/v1/qr-login").header("Origin",origin)
+                .post(JSONObject().put("ticket",qr.ticket).put("name","Android App").toString().toRequestBody("application/json".toMediaType())).build()
+            submitLogin(request,origin,"",true,true,done)
+        }catch(_:Exception){loginBusy=false;reportError("无法发起配对，请重新扫描电脑新生成的二维码。")}
+    }
+    private fun submitLogin(request: Request, origin: String, name: String, remember: Boolean, pairing: Boolean, done: () -> Unit) {
             val previous=mutable.value.computers.filter { it.origin==origin }
             if(previous.any { hasPending(it) }) { reportError("操作结果未知，请先核对当前电脑，再切换连接。");return }
             loginBusy=true
-            val request=Request.Builder().url("$origin/api/v1/login").header("Origin",origin)
-                .post(JSONObject().put("username",username.trim()).put("password",password).put("remember",remember).put("name","Android App").toString().toRequestBody("application/json".toMediaType())).build()
             val call=client.newCall(request);call.timeout().timeout(20,TimeUnit.SECONDS)
             call.enqueue(object: Callback {
-                override fun onFailure(call: Call,e: IOException) { main.post { loginBusy=false;reportError("登录连接未确认，请检查网络后重新登录。") } }
+                override fun onFailure(call: Call,e: IOException) { main.post { loginBusy=false;reportError(if(pairing) "配对结果未确认，请在电脑核对授权设备，重新生成二维码后再试。" else "登录连接未确认，请检查网络后重新登录。") } }
                 override fun onResponse(call: Call,response: Response) {
                     val code=response.code
-                    val body=try { response.use { it.peekBody(16385).string() } } catch(_: Exception) { main.post { loginBusy=false;reportError("无法读取登录结果，请重试。") };return }
+                    val body=try { response.use { it.peekBody(16385).string() } } catch(_: Exception) { main.post { loginBusy=false;reportError(if(pairing) "配对结果未确认，请在电脑核对授权设备，重新生成二维码后再试。" else "无法读取登录结果，请重试。") };return }
                     main.post {
                         try {
-                            if(code!=200){reportError(loginHTTPError(code));return@post}
+                            if(code!=200){reportError(if(pairing) qrLoginHTTPError(code) else loginHTTPError(code));return@post}
                             val computer=loginComputer(body,origin,name,remember)
                             val list=mutable.value.computers.filterNot { it.origin==origin }+computer
                             store.put("computers",savedComputers(list));previous.forEach(reading::clear)
                             update { it.copy(computers=list,error=null) };connect(computer);done()
-                        }catch(_: Exception){reportError("无法验证或保存登录结果，请重试。")}
+                        }catch(_: Exception){reportError(if(pairing) "无法保存配对结果，请在电脑核对授权设备，重新生成二维码后再试。" else "无法验证或保存登录结果，请重试。")}
                         finally{loginBusy=false}
                     }
                 }
             })
-        }catch(e: Exception){loginBusy=false;reportError(e.message ?: "请输入有效的账号和密码。")}
     }
+    internal fun collapsedProjects(): Set<String> = try {
+        val origin=mutable.value.current?.origin.orEmpty()
+        val array=JSONArray(store.get("collapsed-projects:$origin") ?: "[]")
+        (0 until array.length()).map {array.getString(it)}.toSet()
+    }catch(_:Exception){emptySet()}
+    internal fun saveCollapsedProjects(projects: Set<String>): Boolean = try {
+        store.put("collapsed-projects:${mutable.value.current?.origin.orEmpty()}",JSONArray(projects.sorted()).toString());true
+    }catch(_:Exception){reportError("无法保存分组折叠状态，请重试。");false}
     fun logout(computer: Computer) {
         if(loginBusy)return
         if(hasPending(computer)){reportError("操作结果未知，请先核对当前电脑，再切换连接。");return}

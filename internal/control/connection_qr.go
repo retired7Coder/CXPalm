@@ -6,30 +6,39 @@ import (
 	"strconv"
 	"strings"
 
-	"rsc.io/qr"
+	"cxpalm/internal/store"
+	"github.com/skip2/go-qrcode"
 )
 
-// 二维码只包含公开的 HTTPS 入口，账号、密码和设备令牌仍通过原登录流程处理。
-func connectionQR(origin string) (string, string) {
+func connectionURL(origin string) string {
 	if len(origin) > 1024 {
-		return "", ""
+		return ""
 	}
 	u, err := url.Parse(origin)
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil ||
 		u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || strings.Contains(origin, "#") ||
 		u.RawPath != "" || (u.Path != "" && u.Path != "/") {
-		return "", ""
+		return ""
 	}
 	if u.Port() != "" {
 		port, err := strconv.Atoi(u.Port())
 		if err != nil || port < 1 || port > 65535 {
-			return "", ""
+			return ""
 		}
 	}
-	address := strings.TrimRight(origin, "/") + "/cxpalm/"
-	code, err := qr.Encode(address, qr.M)
+	return strings.TrimRight(origin, "/") + "/cxpalm/"
+}
+
+// 片段中的短期凭据只由 App 扫码解析，不进入 HTTP 地址或请求日志。
+func connectionQR(origin, ticket string) (string, string) {
+	address := connectionURL(origin)
+	if address == "" || !store.ValidQRLoginTicket(ticket) {
+		return "", ""
+	}
+	address += "#cxpalm-pair=" + ticket
+	image, err := qrcode.Encode(address, qrcode.Medium, -8)
 	if err != nil {
 		return "", ""
 	}
-	return address, "data:image/png;base64," + base64.StdEncoding.EncodeToString(code.PNG())
+	return address, "data:image/png;base64," + base64.StdEncoding.EncodeToString(image)
 }

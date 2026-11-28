@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.rememberScrollState
@@ -61,6 +62,7 @@ fun sessionDate(session: JSONObject): String {
 @Composable fun SessionsPage(state: ViewState, client: BridgeClient) {
     var search by rememberSaveable(state.current?.id) { mutableStateOf(state.sessionSearch) }
     var grouped by rememberSaveable { mutableStateOf(true) }
+    var collapsedProjects by remember(state.current?.origin) { mutableStateOf(client.collapsedProjects()) }
     var showProjects by rememberSaveable { mutableStateOf(false) }
     var creating by rememberSaveable { mutableStateOf(false) }
     var inheritNewChat by remember(state.current?.id,creating) { mutableStateOf(true) }
@@ -70,7 +72,9 @@ fun sessionDate(session: JSONObject): String {
     var unreadOnly by rememberSaveable(state.current?.id) { mutableStateOf(false) }
     var newProject by remember(state.current?.id, creating) { mutableStateOf(state.project.takeIf { it.isNotBlank() } ?: "none") }
     LaunchedEffect(search) { if(search!=state.sessionSearch) { kotlinx.coroutines.delay(250); client.sessionFilter(search=search) } }
-    val groups=remember(state.sessions,grouped,unreadOnly,state.archived) { state.sessions.filter { !unreadOnly || state.archived || it.optBoolean("unread") }.groupBy { if(grouped) it.optString("projectId","none") else "" } }
+    val groups=remember(state.sessions,grouped,unreadOnly,state.archived,collapsedProjects) {
+        sessionProjectGroups(state.sessions,grouped,unreadOnly,state.archived,collapsedProjects)
+    }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom=16.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
         item("heading") { Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
             Text(tr("会话"), Modifier.weight(1f).padding(top=14.dp), style=MaterialTheme.typography.titleLarge)
@@ -121,9 +125,21 @@ fun sessionDate(session: JSONObject): String {
         } }
         state.operationNotice(null)?.let { operation -> item("pending") { PendingNotice(operation,state.connected,client) } }
         item("search") {OutlinedTextField(search,{search=it},modifier=Modifier.fillMaxWidth(),placeholder={Text(tr("搜索会话或工作目录"))},singleLine=true,shape=MaterialTheme.shapes.medium,colors=OutlinedTextFieldDefaults.colors(unfocusedContainerColor=MaterialTheme.colorScheme.surface,focusedContainerColor=MaterialTheme.colorScheme.surface,unfocusedBorderColor=MaterialTheme.colorScheme.outlineVariant))}
-        groups.forEach { (project,rows) ->
-            if(project.isNotEmpty()) item("project:$project") {Text("${rows.first().optString("projectName").ifBlank { tr("无项目") }} · ${rows.size}",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.padding(start=4.dp,top=14.dp,bottom=2.dp))}
-            itemsIndexed(rows,key={_,session->session.getString("id")}) { _,session ->
+        groups.forEach { group ->
+            if(group.id.isNotEmpty()) item("project:${group.id}") {
+                Surface(onClick={
+                    val next=if(group.id in collapsedProjects) collapsedProjects-group.id else collapsedProjects+group.id
+                    if(client.saveCollapsedProjects(next))collapsedProjects=next
+                },shape=MaterialTheme.shapes.medium,color=MaterialTheme.colorScheme.surfaceVariant.copy(alpha=.45f),
+                    modifier=Modifier.fillMaxWidth().semantics {stateDescription=tr(if(group.collapsed) "已折叠" else "已展开")}) {
+                    Row(Modifier.fillMaxWidth().heightIn(min=48.dp).padding(horizontal=12.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                        Icon(painterResource(R.drawable.ic_chevron_right),contentDescription=null,modifier=Modifier.size(18.dp).graphicsLayer(rotationZ=if(group.collapsed) 0f else 90f))
+                        Text(group.name.ifBlank { tr("无项目") },Modifier.weight(1f),style=MaterialTheme.typography.labelLarge,maxLines=1,overflow=TextOverflow.Ellipsis)
+                        Text(group.count.toString(),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            itemsIndexed(group.rows,key={_,session->session.getString("id")}) { _,session ->
                 val id=session.getString("id");val status=session.optString("status","unknown");val archived=session.optBoolean("archived")
                 Surface(onClick={client.subscribe(id)},enabled=true,shape=MaterialTheme.shapes.medium,color=MaterialTheme.colorScheme.surface,border=androidx.compose.foundation.BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant)) {
                     Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
@@ -140,7 +156,7 @@ fun sessionDate(session: JSONObject): String {
             }
         }
         if(state.hasMore) item("more") {TextButton(onClick=client::moreSessions,enabled=state.connected && state.sessionLimit<5000) {Text(if(state.sessionLimit>=5000) tr("已加载 5000 条，请用项目或搜索缩小范围") else tr("加载更多"))}}
-        if(groups.values.all { it.isEmpty() }) item("empty") {EmptyState(if(state.archived) tr("没有已归档会话") else tr("没有匹配的会话"),tr("可切换项目、归档范围，或使用其他关键词。"))}
+        if(groups.isEmpty()) item("empty") {EmptyState(if(state.archived) tr("没有已归档会话") else tr("没有匹配的会话"),tr("可切换项目、归档范围，或使用其他关键词。"))}
         item("legend") {Text(tr("绿：进行中；蓝：未读；橙：待确认或未读中断；红：未读失败。已读且空闲、状态未同步的会话不显示点。"),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
     }
 }

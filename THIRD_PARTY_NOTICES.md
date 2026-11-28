@@ -21,8 +21,8 @@ This is an inventory, not a claim that every transitive license was audited.
 - Go direct and transitive modules: `go.mod` / `go.sum`.
 - Electron, electron-builder and their dependencies: `desktop/package-lock.json`.
 - AndroidX, Kotlin, OkHttp and CommonMark dependencies: Android Gradle files.
-- QR encoding: `rsc.io/qr v0.2.0`, under its BSD 3-Clause license.
-  The pinned module contains the Go Authors copyright and license text.
+- QR encoding: `github.com/skip2/go-qrcode`, pinned in `go.mod`, under its
+  MIT license with Tom Harwood's copyright and permission notice.
 - Android QR scanning: JourneyApps ZXing Android Embedded 4.3.0 and
   ZXing Core 3.5.4, under Apache License 2.0. Exact versions are declared
   in `android/app/build.gradle.kts`; scanning does not require Google Play Services.

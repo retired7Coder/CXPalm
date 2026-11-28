@@ -77,6 +77,7 @@ func (s *Server) Handler() http.Handler {
 		output(w, 200, map[string]any{"version": config.Version})
 	})
 	mux.HandleFunc("POST /api/v1/login", s.login)
+	mux.HandleFunc("POST /api/v1/qr-login", s.qrLogin)
 	mux.HandleFunc("POST /api/v1/browser/login", s.login)
 	mux.HandleFunc("POST /api/v1/logout", s.browserLogout)
 	mux.HandleFunc("POST /api/v1/browser/session", s.browserSession)

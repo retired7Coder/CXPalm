@@ -28,15 +28,16 @@ import androidx.compose.ui.unit.dp
     var password by remember { mutableStateOf("") }
     var rememberLogin by remember { mutableStateOf(false) }
     var scanError by remember { mutableStateOf<String?>(null) }
-    var scannedAddress by rememberSaveable { mutableStateOf<String?>(null) }
     var scanning by rememberSaveable { mutableStateOf(false) }
     var autoScanStarted by rememberSaveable { mutableStateOf(false) }
+    var pairing by remember { mutableStateOf(false) }
+    LaunchedEffect(client.loginBusy) {if(!client.loginBusy)pairing=false}
     val scanner=rememberLauncherForActivityResult(ScanContract()) { result ->
         scanning=false
         result.contents?.let { value ->
-            runCatching {scannedComputerOrigin(value)}
-                .onSuccess {scannedAddress=it;scanError=null}
-                .onFailure {scanError="二维码不是有效的 CXPalm 电脑地址，请扫描电脑「连接与登录」中的二维码。"}
+            runCatching {scannedComputer(value)}
+                .onSuccess {scanError=null;password="";pairing=true;client.qrLogin(it,dismiss)}
+                .onFailure {scanError="这不是有效的免密配对码，请在电脑更新 CXPalm 并重新生成二维码。"}
         }
     }
     fun openScanner() {
@@ -57,26 +58,22 @@ import androidx.compose.ui.unit.dp
         else {scanning=true;cameraPermission.launch(Manifest.permission.CAMERA)}
     }
     LaunchedEffect(Unit) {if(startWithScan&&!autoScanStarted){autoScanStarted=true;scan()}}
-    scannedAddress?.let { target ->
-        AlertDialog(onDismissRequest={scannedAddress=null},title={Text(tr("确认电脑地址"))},
-            text={Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
-                Text(target,style=MaterialTheme.typography.bodyLarge)
-                Text(tr("请确认与电脑显示的地址一致。确认后只填写地址，再输入这台电脑的账号和密码。"),style=MaterialTheme.typography.bodySmall)
-            }},confirmButton={TextButton(onClick={address=target;username="";password="";rememberLogin=false;scannedAddress=null}) {Text(tr("使用此地址"))}},
-            dismissButton={TextButton(onClick={scannedAddress=null}) {Text(tr("取消"))}})
-    }
     val valid=runCatching {loginOrigin(address)}.isSuccess && username.isNotBlank() && password.isNotEmpty()
-    if(scannedAddress==null) AlertDialog(onDismissRequest={if(!client.loginBusy&&!scanning){password="";dismiss()}},title={Text(tr("添加电脑 / 账号登录"))},text={
+    if(pairing&&client.loginBusy) AlertDialog(onDismissRequest={},title={Text(tr("正在配对电脑…"))},
+        text={Row(horizontalArrangement=Arrangement.spacedBy(14.dp)) {CircularProgressIndicator(Modifier.size(24.dp));Text(tr("正在保存设备授权并连接，无需输入账号密码。"))}},
+        confirmButton={})
+    else AlertDialog(onDismissRequest={if(!client.loginBusy&&!scanning){password="";dismiss()}},title={Text(tr("添加电脑 / 账号登录"))},text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             state.error?.let {Text(tr(it),color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)}
             scanError?.let {Text(tr(it),color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)}
-            Text(tr("先在电脑 CXPalm 的「设置 → 登录账号」创建账号密码。"),style=MaterialTheme.typography.bodySmall)
-            OutlinedButton(onClick={scan()},enabled=!client.loginBusy&&!scanning,modifier=Modifier.fillMaxWidth()) {Text(tr("扫码获取电脑地址"))}
+            Text(tr("扫描电脑新生成的配对码即可登录，授权保留 30 天，可在电脑撤销。"),style=MaterialTheme.typography.bodySmall)
+            OutlinedButton(onClick={scan()},enabled=!client.loginBusy&&!scanning,modifier=Modifier.fillMaxWidth()) {Text(tr("扫码免密配对"))}
+            Text(tr("也可以手动输入电脑地址和账号密码登录。"),style=MaterialTheme.typography.bodySmall)
             OutlinedTextField(address,{address=it},label={Text(tr("电脑 HTTPS 地址"))},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Uri),modifier=Modifier.fillMaxWidth(),enabled=!client.loginBusy)
             OutlinedTextField(username,{username=it},label={Text(tr("账号"))},singleLine=true,modifier=Modifier.fillMaxWidth(),enabled=!client.loginBusy)
             OutlinedTextField(password,{password=it},label={Text(tr("密码"))},singleLine=true,visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),modifier=Modifier.fillMaxWidth(),enabled=!client.loginBusy)
             Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {Checkbox(rememberLogin,{rememberLogin=it},enabled=!client.loginBusy);Text(tr("记住登录 · 30 天内无需重新登录"),style=MaterialTheme.typography.bodyMedium)}
             Text(tr("只保存加密的登录凭据，不保存明文密码。不勾选时仅在本次 App 运行期间保留登录。"),style=MaterialTheme.typography.bodySmall)
         }
-    },confirmButton={TextButton(onClick={client.clearError();client.login("",address,username,password,rememberLogin){password="";dismiss()};password=""},enabled=valid&&!client.loginBusy&&!scanning&&scannedAddress==null){Text(if(client.loginBusy) tr("正在登录…") else tr("登录"))}},dismissButton={TextButton(onClick={password="";dismiss()},enabled=!client.loginBusy&&!scanning){Text(tr("取消"))}})
+    },confirmButton={TextButton(onClick={client.clearError();client.login("",address,username,password,rememberLogin){password="";dismiss()};password=""},enabled=valid&&!client.loginBusy&&!scanning){Text(if(client.loginBusy) tr("正在登录…") else tr("登录"))}},dismissButton={TextButton(onClick={password="";dismiss()},enabled=!client.loginBusy&&!scanning){Text(tr("取消"))}})
 }
