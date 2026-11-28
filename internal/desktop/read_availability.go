@@ -27,14 +27,14 @@ func (b *Bridge) OfficialReadSyncAvailable() bool {
 
 func (b *Bridge) readContextAvailableLocked() bool {
 	c := b.ipc
-	if c == nil || b.readContextIPC != c || !validReadContext(b.readContextHint) {
+	if c == nil {
 		return false
 	}
 	select {
 	case <-c.Done():
 		return false
 	default:
-		return true
+		return c.Compatibility.Transport == "app-server-proxy" || b.readContextIPC == c && validReadContext(b.readContextHint)
 	}
 }
 

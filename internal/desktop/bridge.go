@@ -184,6 +184,22 @@ func (b *Bridge) events(c *IPC) {
 			}
 			continue
 		}
+		if f.Method == "thread-owner-unavailable" && f.Version == 1 {
+			var params struct {
+				Host string `json:"hostId"`
+				ID   string `json:"conversationId"`
+			}
+			if json.Unmarshal(f.Params, &params) == nil && params.Host == "local" {
+				b.mu.Lock()
+				if state := b.sessions[params.ID]; state != nil && state.Owner == f.Source {
+					state.Connected, state.Owner, state.Revision = false, "", nil
+					state.Error = "conversation is no longer loaded by the official desktop"
+					b.emitLocked(state)
+				}
+				b.mu.Unlock()
+			}
+			continue
+		}
 		if f.Method == "thread-read-state-changed" && f.Version == 3 {
 			b.learnReadContext(c, f)
 			continue

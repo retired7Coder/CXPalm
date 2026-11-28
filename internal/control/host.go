@@ -30,13 +30,14 @@ type Response struct {
 	Error string `json:"error,omitempty"`
 }
 type Host struct {
-	config           config.Config
-	db               *store.Store
-	runtime          *agent.Runtime
-	desktopOK        *bool
-	diagnosedAt      int64
-	connectionURL    string
-	connectionQRCode string
+	config               config.Config
+	db                   *store.Store
+	runtime              *agent.Runtime
+	desktopOK            *bool
+	diagnosedAt          int64
+	connectionURL        string
+	connectionQRCode     string
+	desktopCompatibility *desktop.CodexCompatibility
 }
 
 func New(c config.Config, db *store.Store) *Host {
@@ -112,7 +113,7 @@ func (h *Host) status(ctx context.Context) (any, error) {
 			active++
 		}
 	}
-	return map[string]any{"version": config.Version, "state": state, "owned": state == "running", "origin": h.config.Origin, "connectionURL": h.connectionURL, "connectionQRCode": h.connectionQRCode, "listen": h.config.Listen, "codexHome": h.config.CodexHome, "sshConfigured": h.config.SSHHost != "", "desktopConnected": h.desktopOK, "diagnosedAt": h.diagnosedAt, "sessions": counts, "devices": active, "trustedProxyIP": h.config.TrustedProxyIP}, nil
+	return map[string]any{"version": config.Version, "state": state, "owned": state == "running", "origin": h.config.Origin, "connectionURL": h.connectionURL, "connectionQRCode": h.connectionQRCode, "listen": h.config.Listen, "codexHome": h.config.CodexHome, "sshConfigured": h.config.SSHHost != "", "desktopConnected": h.desktopOK, "desktopCompatibility": h.desktopCompatibility, "diagnosedAt": h.diagnosedAt, "sessions": counts, "devices": active, "trustedProxyIP": h.config.TrustedProxyIP}, nil
 }
 func (h *Host) Execute(ctx context.Context, q Request) (any, error) {
 	if q.Login != nil && q.Method != "login.set" {
@@ -185,11 +186,13 @@ func (h *Host) Execute(ctx context.Context, q Request) (any, error) {
 		}
 		return h.db.Devices()
 	case "diagnose":
+		h.desktopCompatibility = nil
 		conn, err := desktop.Connect(ctx, h.config.IPCPath)
 		ok := err == nil
 		h.desktopOK = &ok
 		h.diagnosedAt = time.Now().UnixMilli()
 		if conn != nil {
+			h.desktopCompatibility = &conn.Compatibility
 			conn.Close()
 		}
 		return h.status(ctx)
