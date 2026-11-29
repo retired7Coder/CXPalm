@@ -4,8 +4,13 @@ Public verification records exclude real conversation content, device identifier
 private deployment paths, credentials and raw logs. Tests use synthetic data unless
 explicitly described as deployment connectivity or public-byte checks.
 
-## 0.0.15 / build17
+## 0.0.16 / build18
 
+- Merge the remote Codex compatibility changes while preserving both parent
+  histories. The compatibility helper builds for Windows amd64 and macOS
+  amd64/arm64. This release does not run its installer or change the current
+  official desktop version, disabled updates or CLI configuration. New desktop
+  versions are not claimed as locally verified by this release.
 - Desktop explicitly generates a two-minute, one-use QR pairing credential.
   Android scans it, saves a revocable device authorization in encrypted storage
   and connects without account/password entry. Existing manual login remains.
