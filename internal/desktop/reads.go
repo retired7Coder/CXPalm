@@ -54,12 +54,19 @@ func (b *Bridge) MarkRead(ctx context.Context, id, token string) (bool, error) {
 	}
 	b.readAttempts[id] = token
 	native, owner := b.readContextHint, s.Owner
+	proxyReadRevision, _ := s.snapshotValue()["_proxyReadRevision"].(string)
 	b.mu.Unlock()
 	params := mustJSON(map[string]any{"hostId": "local", "conversationId": id, "hasUnreadTurn": false, "context": native})
 	writeCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
 	defer cancel()
-	if err := c.send(writeCtx, Frame{Type: "broadcast", Method: "thread-read-state-changed", Version: 3, Params: params}); err != nil {
-		return false, errors.Join(ErrReadSyncUnavailable, err)
+	var writeError error
+	if c.Compatibility.Transport == "app-server-proxy" {
+		_, writeError = c.Request(writeCtx, "thread-follower-mark-read", map[string]any{"hostId": "local", "conversationId": id, "expectedRevision": proxyReadRevision}, owner)
+	} else {
+		writeError = c.send(writeCtx, Frame{Type: "broadcast", Method: "thread-read-state-changed", Version: 3, Params: params})
+	}
+	if writeError != nil {
+		return false, errors.Join(ErrReadSyncUnavailable, writeError)
 	}
 	tick := time.NewTicker(25 * time.Millisecond)
 	defer tick.Stop()

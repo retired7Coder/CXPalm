@@ -26,6 +26,7 @@ var methods = map[string]int{
 	"thread-follower-submit-user-input":                      1,
 	"thread-follower-update-thread-settings":                 2,
 	"thread-follower-compact-thread":                         1,
+	"thread-follower-mark-read":                              1,
 }
 
 type Frame struct {
@@ -43,18 +44,26 @@ type Frame struct {
 	Error      json.RawMessage `json:"error,omitempty"`
 }
 type IPC struct {
-	conn     io.ReadWriteCloser
-	mu       sync.Mutex
-	write    sync.Mutex
-	pending  map[string]chan Frame
-	clientID string
-	closed   chan struct{}
-	once     sync.Once
-	events   chan Frame
+	conn          io.ReadWriteCloser
+	mu            sync.Mutex
+	write         sync.Mutex
+	pending       map[string]chan Frame
+	clientID      string
+	closed        chan struct{}
+	once          sync.Once
+	events        chan Frame
+	Compatibility CodexCompatibility
 }
 
 func Connect(ctx context.Context, path string) (*IPC, error) {
 	c, e := dial(ctx, path)
+	// Only the standard endpoint participates in automatic transport selection.
+	// Explicit custom endpoints retain their original behavior.
+	if e != nil && (path == `\\.\pipe\codex-ipc` || path == defaultUnixIPCPath()) {
+		if adapted, adaptedError := dial(ctx, proxyIPCPath()); adaptedError == nil {
+			c, e = adapted, nil
+		}
+	}
 	if e != nil {
 		return nil, e
 	}
@@ -69,7 +78,8 @@ func New(ctx context.Context, conn io.ReadWriteCloser) (*IPC, error) {
 		return nil, e
 	}
 	var v struct {
-		ClientID string `json:"clientId"`
+		ClientID      string             `json:"clientId"`
+		Compatibility CodexCompatibility `json:"compatibility"`
 	}
 	if e = json.Unmarshal(r.Result, &v); e != nil || v.ClientID == "" {
 		c.Close()
@@ -77,6 +87,7 @@ func New(ctx context.Context, conn io.ReadWriteCloser) (*IPC, error) {
 	}
 	c.mu.Lock()
 	c.clientID = v.ClientID
+	c.Compatibility = v.Compatibility
 	c.mu.Unlock()
 	return c, nil
 }

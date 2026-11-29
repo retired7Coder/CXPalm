@@ -129,6 +129,9 @@ func run() error {
 			ipc.Close()
 		}
 		v := map[string]any{"version": config.Version, "sessions": len(sessions), "desktopConnected": ipcErr == nil}
+		if ipc != nil {
+			v["desktopCompatibility"] = ipc.Compatibility
+		}
 		if historyErr != nil {
 			v["historyError"] = historyErr.Error()
 		}

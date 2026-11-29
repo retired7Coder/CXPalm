@@ -394,7 +394,7 @@ function renderPending() {
     const receipt = bridge.receiptFor(pending);
     const terminal=['rejected','not_sent'].includes(receipt?.status);
     $(prefix+'-title').textContent = receipt?.status==='rejected'?'操作未执行':receipt?.status==='not_sent'?'操作未发送，草稿已保留':receipt?.status === 'unknown' ? '操作结果未知，不会自动重发' : '操作等待确认';
-    const thread=state.sessions.find(row=>row.id===pending.thread)?.title||(state.selected?.id===pending.thread?state.selected.title:null)||'所属会话待核对';
+    const thread=state.sessions.find(row=>row.id===pending.thread)?.title||(state.selected?.id===pending.thread?state.selected?.title:null)||'所属会话待核对';
     $(prefix+'-summary').textContent=`${operationLabel(pending.method)} · ${pending.thread?thread:'新会话'}${Number.isFinite(pending.created)?' · '+new Date(pending.created).toLocaleString():''}`;
     $(prefix+'-detail').textContent = receipt?.result?.error || '请查询这次操作的原始回执；超时或重连不代表操作失败。';
     $(prefix+'-technical').textContent=`${pending.method} · ${pending.id}`;
