@@ -8,6 +8,7 @@ test('published clients, gateway and manifests share one version and build',()=>
  assert.equal(Number(/versionCode\s*=\s*(\d+)/.exec(android)[1]),desktop.releaseBuild);
  assert.ok(Number.isSafeInteger(desktop.releaseBuild)&&desktop.releaseBuild>=1);
  assert.equal(/const Version = "([^"]+)"/.exec(read('internal/config/config.go'))[1],desktop.version);
+ assert.equal(/class="brand-label">(\d+\.\d+\.\d+)\b/.exec(read('web/index.html'))?.[1],desktop.version);
  const apk=json('updates/download.json'),win=json('updates/desktop-download.json');
  assert.equal(apk.version,desktop.version);assert.equal(win.version,desktop.version);
  assert.equal(apk.versionCode,desktop.releaseBuild);assert.equal(win.build,desktop.releaseBuild);
