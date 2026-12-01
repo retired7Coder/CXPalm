@@ -97,3 +97,33 @@ func TestConnectionSettingsBoundary(t *testing.T) {
 		}
 	}
 }
+
+func TestAntigravityConfigValidation(t *testing.T) {
+	root := t.TempDir()
+	bin := filepath.Join(root, "agy")
+	ws := filepath.Join(root, "project")
+	enabled := true
+	valid := Config{
+		Listen:                "127.0.0.1:18789",
+		Origin:                "https://cx.example",
+		DataDir:               root,
+		CodexHome:             root,
+		AntigravityEnabled:    &enabled,
+		AntigravityBin:        bin,
+		AntigravityWorkspaces: []string{ws},
+		AntigravitySandbox:    true,
+	}
+	if err := valid.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	badBin := valid
+	badBin.AntigravityBin = "agy"
+	if badBin.Validate() == nil {
+		t.Fatal("relative antigravityBin accepted")
+	}
+	badWS := valid
+	badWS.AntigravityWorkspaces = []string{"relative/dir"}
+	if badWS.Validate() == nil {
+		t.Fatal("relative antigravityWorkspaces entry accepted")
+	}
+}

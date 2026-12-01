@@ -17,7 +17,7 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 	thread := r.URL.Query().Get("thread")
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
-	row, err := s.Bridge.History.Get(ctx, thread)
+	row, err := s.router().GetSession(ctx, thread)
 	if err != nil || row.Archived {
 		http.Error(w, "chat unavailable or archived", 400)
 		return

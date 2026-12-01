@@ -5,7 +5,7 @@
 离开电脑，也能查看任务进度、继续对话、发送文件和处理审批。CXPalm 为官方 Codex
 桌面提供一个由你自己管理的远程入口：电脑继续执行，手机和网页随时连接。
 
-Web / Android / 桌面网关 **0.0.16 / build18** · 独立项目，非 OpenAI 官方产品。
+Web / Android / 桌面网关 **0.0.17 / build19** · 独立项目，非 OpenAI 官方产品。
 
 [下载安装包](https://github.com/retired7Coder/CXPalm/releases) · [部署指南](deploy/README.md) · [功能一览](#主要功能)
 

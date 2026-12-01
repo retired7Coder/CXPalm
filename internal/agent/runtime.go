@@ -61,7 +61,7 @@ func (r *Runtime) Err() error { r.mu.Lock(); defer r.mu.Unlock(); return r.err }
 func (r *Runtime) Stop() {
 	r.once.Do(func() {
 		r.cancel()
-		r.bridge.Bridge.Close()
+		r.bridge.Close()
 		ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 		defer cancel()
 		if r.http.Shutdown(ctx) != nil {

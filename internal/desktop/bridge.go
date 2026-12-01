@@ -21,6 +21,8 @@ type State struct {
 	lastFollow       time.Time
 	lastOpen         time.Time
 	document         *nativeDocument
+	Provider         string          `json:"provider,omitempty"`
+	Capabilities     map[string]bool `json:"capabilities,omitempty"`
 	ReadToken        string          `json:"readToken,omitempty"`
 	NativeSyncedAtMS int64           `json:"nativeSyncedAtMs,omitempty"`
 	Archived         bool            `json:"archived"`

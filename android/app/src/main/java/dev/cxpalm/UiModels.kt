@@ -72,7 +72,13 @@ fun fileSize(bytes: Long): String = when {
     else -> "$bytes B"
 }
 
+fun providerLabel(provider: String?): String = if (provider == "antigravity") "Antigravity" else "Codex"
+
 fun approvalDecisions(request: JSONObject): List<String> {
+    if(request.optString("method")=="acp/session/request_permission") {
+        val available=request.optJSONObject("params")?.optJSONArray("availableDecisions") ?: return emptyList()
+        return listOf("accept","decline","cancel").filter { choice -> (0 until available.length()).any {available.opt(it)==choice} }
+    }
     if(request.optString("method")=="mcpServer/elicitation/request") {
         val params=request.optJSONObject("params") ?: return emptyList()
         val schema=params.optJSONObject("requestedSchema") ?: return emptyList()

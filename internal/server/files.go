@@ -43,7 +43,7 @@ func (s *Server) file(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "file service busy", 429)
 		return
 	}
-	data, name, err := s.Bridge.File(ctx, q.Thread, q.Turn, q.Item, q.File)
+	data, name, err := s.router().File(ctx, q.Thread, q.Turn, q.Item, q.File)
 	if err != nil {
 		http.Error(w, "referenced file unavailable or outside allowed roots", 404)
 		return

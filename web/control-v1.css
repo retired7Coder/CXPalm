@@ -562,3 +562,5 @@ pre{white-space:pre;overflow:auto;background:var(--surface);border:1px solid var
   .composer-tools .extra-tools{grid-column:1/-1;grid-row:2;order:99}
 }
 @media(max-width:360px){#model-button .chevron{display:none}}
+
+.provider-badge { display: inline-flex; align-items: center; padding: 1px 6px; margin-left: 6px; border-radius: 999px; font-size: 10px; font-weight: 600; letter-spacing: 0.04em; background: color-mix(in srgb, currentColor 12%, transparent); opacity: 0.85; flex-shrink: 0; }

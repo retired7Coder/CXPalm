@@ -70,6 +70,7 @@ fun sessionDate(session: JSONObject): String {
     val newChatDefaults=remember(state.current?.id,creating) { client.savedNewChat() }
     val newChatOptions=newChatDefaults?.optJSONObject("options")
     var unreadOnly by rememberSaveable(state.current?.id) { mutableStateOf(false) }
+    var newProvider by remember(state.current?.id, creating) { mutableStateOf("codex") }
     var newProject by remember(state.current?.id, creating) { mutableStateOf(state.project.takeIf { it.isNotBlank() } ?: "none") }
     LaunchedEffect(search) { if(search!=state.sessionSearch) { kotlinx.coroutines.delay(250); client.sessionFilter(search=search) } }
     val groups=remember(state.sessions,grouped,unreadOnly,state.archived,collapsedProjects) {
@@ -100,25 +101,43 @@ fun sessionDate(session: JSONObject): String {
             state.projects.forEach { p -> FilterChip(selected=state.project==p.optString("id"),onClick={client.sessionFilter(project=p.optString("id"));showProjects=false},label={Text(p.optString("name"))}) }
         } }
         if(creating) item("create") { Surface(shape=MaterialTheme.shapes.large,color=MaterialTheme.colorScheme.surface,border=androidx.compose.foundation.BorderStroke(1.dp,MaterialTheme.colorScheme.primary.copy(alpha=.35f))) {
+            val providerList = state.providers.ifEmpty { listOf(JSONObject().put("id","codex").put("name","Codex").put("available",true)) }
+            val selectedProviderObj = providerList.firstOrNull { it.optString("id") == newProvider } ?: providerList.first()
+            val providerAvailable = selectedProviderObj.optBoolean("available", true)
+            val isAgv = newProvider == "antigravity"
             Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 Text(tr("新建会话"),style=MaterialTheme.typography.titleMedium)
-                Text(tr("可以选择无项目，使用独立工作目录。创建后自动打开官方桌面，连接成功即可发送消息。"),style=MaterialTheme.typography.bodySmall)
-                Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
-                    Checkbox(checked=inheritNewChat && newChatOptions!=null,onCheckedChange={inheritNewChat=it},enabled=newChatOptions!=null)
-                    Text(tr("沿用上次新建会话设置"))
+                FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                    providerList.forEach { p ->
+                        val pid = p.optString("id", "codex")
+                        val avail = p.optBoolean("available", true)
+                        val pname = if (pid == "antigravity") tr("Antigravity (ACP)") else tr("Codex (桌面)")
+                        FilterChip(selected=newProvider==pid,onClick={newProvider=pid},label={Text(if(avail) pname else "$pname · ${tr("不可用")}")})
+                    }
                 }
-                if(newChatOptions!=null) {
-                    Text("${newChatOptions.optString("model")} · ${effortLabel(newChatOptions.optString("effort"))} · ${tr(when(newChatOptions.optString("permission")) { "full" -> "完全访问"; "auto-review" -> "帮我批准"; "workspace" -> "手动批准"; else -> "只读" })}",style=MaterialTheme.typography.bodySmall)
-                    Text(tr(when(newChatDefaults.opt("enabled")) { true -> "通知开启"; false -> "通知关闭"; else -> "通知使用默认值" }),style=MaterialTheme.typography.bodySmall)
-                } else Text(tr("首次新建使用官方默认设置；连接后会记住本会话的设置。"),style=MaterialTheme.typography.bodySmall)
-                Text(tr("只记忆当前电脑在此客户端中新建的会话，不复制审批授权；创建后可在会话中修改。"),style=MaterialTheme.typography.bodySmall)
-                if(inheritNewChat && newChatOptions?.optString("permission")=="full") Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
-                    Checkbox(checked=confirmNewChatFullAccess,onCheckedChange={confirmNewChatFullAccess=it})
-                    Text(tr("确认新会话使用完全访问 · 无审批（高风险）"))
+                if (!providerAvailable) {
+                    Text(selectedProviderObj.optString("reason").ifBlank { tr("该引擎当前不可用。") }, style=MaterialTheme.typography.bodySmall, color=MaterialTheme.colorScheme.error)
+                } else {
+                    Text(tr(if (isAgv) "通过本机官方 agy acp 独立托管会话，不接管桌面主聊天，审批按次确认。" else "可以选择无项目，使用独立工作目录。创建后自动打开官方桌面，连接成功即可发送消息。"),style=MaterialTheme.typography.bodySmall)
+                }
+                if (!isAgv) {
+                    Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+                        Checkbox(checked=inheritNewChat && newChatOptions!=null,onCheckedChange={inheritNewChat=it},enabled=newChatOptions!=null)
+                        Text(tr("沿用上次新建会话设置"))
+                    }
+                    if(newChatOptions!=null) {
+                        Text("${newChatOptions.optString("model")} · ${effortLabel(newChatOptions.optString("effort"))} · ${tr(when(newChatOptions.optString("permission")) { "full" -> "完全访问"; "auto-review" -> "帮我批准"; "workspace" -> "手动批准"; else -> "只读" })}",style=MaterialTheme.typography.bodySmall)
+                        Text(tr(when(newChatDefaults.opt("enabled")) { true -> "通知开启"; false -> "通知关闭"; else -> "通知使用默认值" }),style=MaterialTheme.typography.bodySmall)
+                    } else Text(tr("首次新建使用官方默认设置；连接后会记住本会话的设置。"),style=MaterialTheme.typography.bodySmall)
+                    Text(tr("只记忆当前电脑在此客户端中新建的会话，不复制审批授权；创建后可在会话中修改。"),style=MaterialTheme.typography.bodySmall)
+                    if(inheritNewChat && newChatOptions?.optString("permission")=="full") Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+                        Checkbox(checked=confirmNewChatFullAccess,onCheckedChange={confirmNewChatFullAccess=it})
+                        Text(tr("确认新会话使用完全访问 · 无审批（高风险）"))
+                    }
                 }
                 FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) { FilterChip(selected=newProject=="none",onClick={newProject="none"},label={Text(tr("无项目 · 独立工作目录"))});state.projects.forEach { p -> FilterChip(selected=newProject==p.optString("id"),onClick={newProject=p.optString("id")},label={Text(p.optString("name"))}) } }
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    Button(onClick={client.createChat(newProject,inheritNewChat,confirmNewChatFullAccess);creating=false},enabled=state.connected && state.pendingFor(null)==null && newProject.isNotBlank() && !(inheritNewChat && newChatOptions?.optString("permission")=="full" && !confirmNewChatFullAccess)) {Text(tr("创建"))}
+                    Button(onClick={client.createChat(newProject,inheritNewChat,confirmNewChatFullAccess,newProvider);creating=false},enabled=state.connected && providerAvailable && state.pendingFor(null)==null && newProject.isNotBlank() && (isAgv || !(inheritNewChat && newChatOptions?.optString("permission")=="full" && !confirmNewChatFullAccess))) {Text(tr("创建"))}
                     TextButton(onClick={creating=false}) {Text(tr("取消"))}
                 }
             }
@@ -149,6 +168,9 @@ fun sessionDate(session: JSONObject): String {
                             Text(sessionDate(session),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.padding(end=8.dp))
                         }
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+                            if (session.optString("provider") == "antigravity") {
+                                Text("AGY", style=MaterialTheme.typography.labelSmall, color=MaterialTheme.colorScheme.primary)
+                            }
                             Text(if(archived) tr("已归档") else (if(session.optString("statusSource")=="history") tr("历史记录")+" · " else "")+sessionStatusLabel(status),Modifier.weight(1f),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1)
                         }
                     }
@@ -239,6 +261,8 @@ fun sessionDate(session: JSONObject): String {
     val scope = rememberCoroutineScope()
     val active = state.connected && state.desktopConnected && state.snapshot?.optJSONObject("threadRuntimeStatus")?.optString("type") == "active"
     val allowed = state.connected && state.desktopConnected && !state.threadArchived && state.snapshot != null && !state.cached && state.pending == null
+    val sessionProvider = state.snapshot?.optString("provider").takeIf { !it.isNullOrBlank() } ?: state.sessions.firstOrNull { it.optString("id") == state.thread }?.optString("provider")
+    val activeProviderName = providerLabel(sessionProvider)
     val title = state.sessions.firstOrNull { it.optString("id") == state.thread }?.optString("title").orEmpty().ifBlank { tr("桌面会话") }
     var renaming by remember(state.current?.id,state.thread) { mutableStateOf(false) }
     var renameDraft by remember(state.current?.id,state.thread) { mutableStateOf("") }
@@ -250,7 +274,7 @@ fun sessionDate(session: JSONObject): String {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.weight(1f).padding(top = 8.dp)) {
                 Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(conversationConnectionLabel(state)+(if(active) " · "+tr("Codex 正在工作…") else ""), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                Text(conversationConnectionLabel(state)+(if(active) " · ${activeProviderName} ${tr("正在工作…")}" else ""), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                 Text(nativeSyncLabel(state.lastNativeSyncAt),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             }
             IconButton(onClick={renameDraft=title;renaming=true},enabled=state.connected&&state.pending==null) {

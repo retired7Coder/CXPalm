@@ -102,7 +102,7 @@ func (f *notificationFeed) syncJournal(s *Server) error {
 	if s == nil {
 		return nil
 	}
-	scope, err := s.Bridge.NotificationScope()
+	scope, err := s.router().NotificationScope()
 	if err != nil {
 		f.mu.Lock()
 		// A missing installation scope must not reuse another desktop's journal.
@@ -270,6 +270,8 @@ func (f *notificationFeed) run(s *Server) {
 	defer cancel()
 	go func() {
 		select {
+		case <-s.router().Done():
+			cancel()
 		case <-s.Bridge.Done():
 			cancel()
 		case <-ctx.Done():
@@ -301,7 +303,7 @@ func (f *notificationFeed) run(s *Server) {
 		defer done()
 		sessions := []desktop.Session{}
 		for offset := 0; ; offset += 500 {
-			page, err := s.Bridge.History.ListPage(call, "", false, 500, offset)
+			page, err := s.router().ListPage(call, "", false, 500, offset)
 			if err != nil {
 				f.status("notification discovery unavailable; retrying automatically")
 				return
@@ -345,7 +347,7 @@ func (f *notificationFeed) run(s *Server) {
 				}
 				// Reuse the existing read-only follower; never create an executor.
 				call, done := context.WithTimeout(sub, 8*time.Second)
-				states, remove, err := s.Bridge.Subscribe(call, session.ID)
+				states, remove, err := s.router().Subscribe(call, session.ID)
 				done()
 				<-slots
 				if err != nil {
@@ -362,7 +364,7 @@ func (f *notificationFeed) run(s *Server) {
 					case <-sub.Done():
 						return
 					case state := <-states:
-						if currentScope, err := s.Bridge.NotificationScope(); err != nil || currentScope != scope {
+						if currentScope, err := s.router().NotificationScope(); err != nil || currentScope != scope {
 							return
 						}
 						previous := tracker

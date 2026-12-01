@@ -105,7 +105,15 @@ export function processCounts(items) {
   return [...counts].map(([label,count])=>`${label} ${count}`).join(' · ');
 }
 
+export function providerLabel(provider) {
+  return provider === 'antigravity' ? 'Antigravity' : 'Codex';
+}
+
 export function approvalDecisions(request) {
+  if (request.method === 'acp/session/request_permission') {
+    const available = request.params?.availableDecisions;
+    return ['accept', 'decline', 'cancel'].filter(value => Array.isArray(available) && available.includes(value));
+  }
   if(request.method==='mcpServer/elicitation/request') {
     const p=request.params,s=p?.requestedSchema;
     if(p?.mode!=='form'||p?._meta?.codex_approval_kind!=='mcp_tool_call'||s?.type!=='object'||!s.properties||typeof s.properties!=='object'||Array.isArray(s.properties)||Object.keys(s.properties).length)return [];

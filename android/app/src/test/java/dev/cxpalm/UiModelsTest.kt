@@ -102,6 +102,11 @@ class UiModelsTest {
         }
         assertEquals(listOf("cancel"),approvalDecisions(request("item/fileChange/requestApproval","""{"availableDecisions":["cancel"]}""")))
         assertTrue(approvalDecisions(request("unknown","{}")).isEmpty())
+        assertEquals(listOf("accept","decline","cancel"),approvalDecisions(request("acp/session/request_permission","""{"availableDecisions":["accept","acceptForSession","allow_always","decline","cancel"]}""")))
+        assertTrue(approvalDecisions(request("acp/session/request_permission","""{"availableDecisions":["allow_always"]}""")).isEmpty())
+        assertEquals("Antigravity", providerLabel("antigravity"))
+        assertEquals("Codex", providerLabel("codex"))
+        assertEquals("Codex", providerLabel(null))
     }
     @Test fun mcpToolApprovalsExcludeFormsAndIdentityChallenges() {
         val params=JSONObject("""{"mode":"form","_meta":{"codex_approval_kind":"mcp_tool_call","persist":["session","always"]},"requestedSchema":{"type":"object","properties":{}}}""")

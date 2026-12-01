@@ -697,3 +697,20 @@ test('silent open socket expires without replaying writes and old callbacks cann
  assert.equal(lost,1);assert.equal(bridge.connected,false);assert.equal(socket.sent.filter(q=>q.method==='chat.send').length,1);
  bridge.disconnect();
 });
+
+test('Antigravity ACP permission requests expose only allowlisted per-request decisions', async () => {
+  const { approvalDecisions, providerLabel } = await import('./protocol-v1.mjs');
+  assert.equal(providerLabel('antigravity'), 'Antigravity');
+  assert.equal(providerLabel('codex'), 'Codex');
+  assert.equal(providerLabel(undefined), 'Codex');
+  const allowed = approvalDecisions({
+    method: 'acp/session/request_permission',
+    params: { availableDecisions: ['accept', 'acceptForSession', 'allow_always', 'decline', 'cancel'] },
+  });
+  assert.deepEqual(allowed, ['accept', 'decline', 'cancel']);
+  const empty = approvalDecisions({
+    method: 'acp/session/request_permission',
+    params: { availableDecisions: ['allow_always'] },
+  });
+  assert.deepEqual(empty, []);
+});

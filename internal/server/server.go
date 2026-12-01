@@ -14,11 +14,14 @@ import (
 	"cxpalm/internal/attachments"
 	"cxpalm/internal/config"
 	"cxpalm/internal/desktop"
+	"cxpalm/internal/provider"
+	"cxpalm/internal/provider/antigravityacp"
 	"cxpalm/internal/store"
 	"github.com/coder/websocket"
 )
 
 type Command struct {
+	Provider    string          `json:"provider,omitempty"`
 	Stream      bool            `json:"stream,omitempty"`
 	Lazy        bool            `json:"lazy,omitempty"`
 	Turn        string          `json:"turn,omitempty"`
@@ -51,6 +54,8 @@ type Server struct {
 	Config        config.Config
 	Store         *store.Store
 	Bridge        *desktop.Bridge
+	Antigravity   *antigravityacp.Backend
+	Router        *provider.Router
 	mu            sync.Mutex
 	attempts      map[string]int
 	window        time.Time
@@ -65,7 +70,32 @@ func New(c config.Config, s *store.Store) *Server {
 	bridge.ReadStore = s
 	bridge.Uploads = &attachments.Manager{Root: filepath.Join(c.DataDir, "uploads")}
 	bridge.StartQueues()
-	return &Server{Config: c, Store: s, Bridge: bridge, attempts: map[string]int{}, window: time.Now(), slots: make(chan struct{}, 16), loginSlots: make(chan struct{}, 2), uploadSlots: make(chan struct{}, 2)}
+	agv := antigravityacp.NewBackend(c, s, bridge.Uploads, bridge.KnownProjects)
+	agv.SetNotificationScopeFn(bridge.NotificationScope)
+	router := provider.NewRouter(provider.NewCodexBackend(bridge), agv)
+	return &Server{Config: c, Store: s, Bridge: bridge, Antigravity: agv, Router: router, attempts: map[string]int{}, window: time.Now(), slots: make(chan struct{}, 16), loginSlots: make(chan struct{}, 2), uploadSlots: make(chan struct{}, 2)}
+}
+
+func (s *Server) router() *provider.Router {
+	if s.Router != nil {
+		return s.Router
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.Router == nil && s.Bridge != nil {
+		s.Router = provider.NewRouter(provider.NewCodexBackend(s.Bridge))
+	}
+	return s.Router
+}
+
+func (s *Server) Close() {
+	if s.Router != nil {
+		s.Router.Close()
+		return
+	}
+	if s.Bridge != nil {
+		s.Bridge.Close()
+	}
 }
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
@@ -157,9 +187,9 @@ func (s *Server) ws(w http.ResponseWriter, r *http.Request) {
 				lastPresentation = time.Now()
 				if value := latest.take(); value != nil {
 					if value.stream {
-						event = encoder.next(s.Bridge.StreamState(value.state), value.subscription)
+						event = encoder.next(s.router().StreamState(value.state), value.subscription)
 					} else {
-						event = Event{Type: "chat.state", Data: s.Bridge.PhoneState(value.state)}
+						event = Event{Type: "chat.state", Data: s.router().PhoneState(value.state)}
 					}
 				}
 			}
@@ -221,7 +251,7 @@ func (s *Server) ws(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}()
-	send(Event{Type: "hello", Data: map[string]any{"version": config.Version, "device": d.ID, "capabilities": []string{"chat.steer.turn", "chat.attachments", "chat.notifications", "chat.notifications.get", "sessions.browse", "sessions.subscribe", "sessions.list", "operation.get", "operation.acknowledge", "chat.subscribe", "chat.delta", "chat.item", "chat.history", "chat.read", "notifications.subscribe", "chat.send", "chat.steer", "chat.queue", "chat.queue.cancel", "chat.stop", "chat.approve", "chat.catalog", "chat.settings", "chat.goal", "chat.compact", "sessions.create", "sessions.create.settings", "sessions.rename", "sessions.archive", "sessions.unarchive"}}})
+	send(Event{Type: "hello", Data: map[string]any{"version": config.Version, "device": d.ID, "providers": s.router().Providers(ctx), "capabilities": []string{"providers.multi", "chat.steer.turn", "chat.attachments", "chat.notifications", "chat.notifications.get", "sessions.browse", "sessions.subscribe", "sessions.list", "operation.get", "operation.acknowledge", "chat.subscribe", "chat.delta", "chat.item", "chat.history", "chat.read", "notifications.subscribe", "chat.send", "chat.steer", "chat.queue", "chat.queue.cancel", "chat.stop", "chat.approve", "chat.catalog", "chat.settings", "chat.goal", "chat.compact", "sessions.create", "sessions.create.settings", "sessions.rename", "sessions.archive", "sessions.unarchive"}}})
 	var listCancel context.CancelFunc
 	defer func() {
 		if listCancel != nil {
@@ -270,7 +300,7 @@ func (s *Server) ws(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		if q.Method == "sessions.subscribe" {
-			s.Bridge.StartSessionSync()
+			s.router().StartSessionSync()
 			if q.Limit == 0 {
 				q.Limit = 100
 			}
@@ -299,8 +329,8 @@ func (s *Server) ws(w http.ResponseWriter, r *http.Request) {
 						case <-wait.C:
 						}
 					}
-					readChanges := s.Bridge.ReadChanges()
-					page, err := s.Bridge.Browse(listCtx, q.Text, q.Archived, q.Project, q.Limit, q.Offset)
+					readChanges := s.router().ReadChanges()
+					page, err := s.router().Browse(listCtx, q.Provider, q.Text, q.Archived, q.Project, q.Limit, q.Offset)
 					nextRefresh = time.Now().Add(100 * time.Millisecond)
 					if err == nil {
 						// Clock observations anchor client timers without making unchanged lists stream every second.
@@ -352,7 +382,7 @@ func (s *Server) ws(w http.ResponseWriter, r *http.Request) {
 			}
 			subCtx, stop := context.WithCancel(ctx)
 			callCtx, done := context.WithTimeout(ctx, 8*time.Second)
-			states, remove, err := s.Bridge.Subscribe(callCtx, q.Thread)
+			states, remove, err := s.router().Subscribe(callCtx, q.Thread)
 			done()
 			if err != nil {
 				stop()
@@ -361,7 +391,7 @@ func (s *Server) ws(w http.ResponseWriter, r *http.Request) {
 			}
 			subCancel = stop
 			unsubscribe = remove
-			go s.Bridge.OpenSelectedChat(subCtx, q.Thread)
+			go s.router().OpenSelectedChat(subCtx, q.Thread)
 			send(Event{ID: q.ID, Type: "result", Data: map[string]bool{"subscribed": true}})
 			go func(stream bool, subscription string) {
 				for {
@@ -428,12 +458,12 @@ func (s *Server) execute(ctx context.Context, device string, q Command) (any, er
 		// Old clients must never trigger a prediction model request.
 		return nil, errors.New("independent suggestions removed; native prediction synchronization is not available")
 	case "chat.notifications.get":
-		if _, err := s.Bridge.History.Get(ctx, q.Thread); err != nil {
+		if _, err := s.router().GetSession(ctx, q.Thread); err != nil {
 			return nil, err
 		}
-		return s.Bridge.NotificationPreference(q.Thread)
+		return s.router().NotificationPreference(q.Thread)
 	case "sessions.browse":
-		s.Bridge.StartSessionSync()
+		s.router().StartSessionSync()
 		limit := q.Limit
 		if limit == 0 {
 			limit = 100
@@ -441,15 +471,15 @@ func (s *Server) execute(ctx context.Context, device string, q Command) (any, er
 		if len(q.Text) > 1000 || len(q.Project) > 2048 {
 			return nil, errors.New("invalid session filter")
 		}
-		return s.Bridge.Browse(ctx, q.Text, q.Archived, q.Project, limit, q.Offset)
+		return s.router().Browse(ctx, q.Provider, q.Text, q.Archived, q.Project, limit, q.Offset)
 	case "sessions.list":
 		limit := q.Limit
 		if limit == 0 {
 			limit = 100
 		}
-		return s.Bridge.History.ListPage(ctx, q.Text, q.Archived, limit, q.Offset)
+		return s.router().ListPage(ctx, q.Text, q.Archived, limit, q.Offset)
 	case "chat.read":
-		accepted, err := s.Bridge.MarkRead(ctx, q.Thread, q.ReadToken)
+		accepted, err := s.router().MarkRead(ctx, q.Thread, q.ReadToken)
 		if err != nil {
 			if errors.Is(err, desktop.ErrReadSyncUnavailable) {
 				return map[string]any{"accepted": false, "available": false, "reason": desktop.ReadSyncUnavailableReason, "thread": q.Thread, "readToken": q.ReadToken}, nil
@@ -458,7 +488,7 @@ func (s *Server) execute(ctx context.Context, device string, q Command) (any, er
 		}
 		return map[string]any{"accepted": accepted, "available": true, "thread": q.Thread, "readToken": q.ReadToken}, nil
 	case "chat.item":
-		return s.Bridge.Item(ctx, q.Thread, q.Turn, q.Item)
+		return s.router().Item(ctx, q.Thread, q.Turn, q.Item)
 	case "chat.history":
 		if len(q.Cursor) > 128 {
 			return nil, errors.New("invalid history cursor")
@@ -467,18 +497,21 @@ func (s *Server) execute(ctx context.Context, device string, q Command) (any, er
 			if q.Cursor != "latest" {
 				return nil, errors.New("index-only requires latest cursor")
 			}
-			return s.Bridge.HistoryIndex(ctx, q.Thread, q.Limit)
+			return s.router().HistoryIndex(ctx, q.Thread, q.Limit)
 		}
 		if q.Lazy {
-			return s.Bridge.HistoryPageLean(ctx, q.Thread, q.Cursor, q.Offset, q.Limit)
+			return s.router().HistoryPageLean(ctx, q.Thread, q.Cursor, q.Offset, q.Limit)
 		}
-		return s.Bridge.HistoryPage(ctx, q.Thread, q.Cursor, q.Offset, q.Limit)
+		return s.router().HistoryPage(ctx, q.Thread, q.Cursor, q.Offset, q.Limit)
 	case "chat.catalog":
-		session, err := s.Bridge.History.Get(ctx, q.Thread)
-		if err != nil {
-			return nil, err
+		if q.Thread != "" {
+			session, err := s.router().GetSession(ctx, q.Thread)
+			if err != nil {
+				return nil, err
+			}
+			return s.router().Catalog(ctx, session.Provider, q.Thread, session.CWD)
 		}
-		return s.Bridge.Catalog(session.CWD)
+		return s.router().Catalog(ctx, q.Provider, "", "")
 	case "operation.get":
 		return s.resolveOperation(device, q.RequestID)
 	case "operation.acknowledge":
@@ -503,30 +536,30 @@ func (s *Server) execute(ctx context.Context, device string, q Command) (any, er
 	if q.Method == "chat.notifications" {
 		if q.Enabled == nil {
 			err = errors.New("explicit enabled flag required")
-		} else if _, err = s.Bridge.History.Get(ctx, q.Thread); err == nil {
+		} else if _, err = s.router().GetSession(ctx, q.Thread); err == nil {
 			var scope string
-			if scope, err = s.Bridge.NotificationScope(); err == nil {
+			if scope, err = s.router().NotificationScope(); err == nil {
 				result, err = s.Store.SetNotificationPreference(scope, q.Thread, *q.Enabled)
-				s.Bridge.NotifyChanged(q.Thread)
+				s.router().NotifyChanged(q.Thread)
 			}
 		}
 	} else if q.Method == "chat.queue" {
-		result, err = s.Bridge.QueueAttachments(ctx, device, q.Thread, q.ID, q.Text, q.Skills, q.Attachments)
+		result, err = s.router().QueueAttachments(ctx, device, q.Thread, q.ID, q.Text, q.Skills, q.Attachments)
 	} else if q.Method == "chat.queue.cancel" {
-		result, err = s.Bridge.CancelQueue(ctx, q.Thread, q.RequestID)
+		result, err = s.router().CancelQueue(ctx, q.Thread, q.RequestID)
 	} else if q.Method == "sessions.rename" {
-		result, err = s.Bridge.Rename(ctx, q.Thread, q.Text)
+		result, err = s.router().Rename(ctx, q.Thread, q.Text)
 	} else if q.Method == "sessions.create" {
 		var created map[string]any
-		created, err = s.Bridge.CreateChat(ctx, q.Project, q.Options)
+		created, err = s.router().CreateChat(ctx, q.Provider, q.Project, q.Options)
 		if err == nil && q.Enabled != nil {
-			scope, prefErr := s.Bridge.NotificationScope()
+			scope, prefErr := s.router().NotificationScope()
 			if prefErr == nil {
 				_, prefErr = s.Store.SetNotificationPreference(scope, created["id"].(string), *q.Enabled)
 			}
 			created["notificationsApplied"] = prefErr == nil
 			if prefErr == nil {
-				s.Bridge.NotifyChanged(created["id"].(string))
+				s.router().NotifyChanged(created["id"].(string))
 			}
 			if prefErr != nil {
 				// Creation succeeded: never turn a preference failure into a create retry.
@@ -535,7 +568,7 @@ func (s *Server) execute(ctx context.Context, device string, q Command) (any, er
 		}
 		result = created
 	} else if strings.HasPrefix(q.Method, "sessions.") {
-		result, err = s.Bridge.Lifecycle(ctx, q.Method, q.Thread, q.Project)
+		result, err = s.router().Lifecycle(ctx, q.Method, q.Thread, q.Project)
 	} else {
 		files := []attachments.File{}
 		if len(q.Attachments) > 0 && q.Method != "chat.send" && q.Method != "chat.steer" {
@@ -544,7 +577,7 @@ func (s *Server) execute(ctx context.Context, device string, q Command) (any, er
 			files, err = s.Bridge.Uploads.Resolve(device, q.Thread, q.Attachments)
 		}
 		if err == nil {
-			result, err = s.Bridge.ControlActionFiles(ctx, q.Thread, q.ID, q.Method, q.Text, q.RequestID, q.Decision, q.Options, q.Skills, files)
+			result, err = s.router().ControlActionFiles(ctx, q.Thread, q.ID, q.Method, q.Text, q.RequestID, q.Decision, q.Options, q.Skills, files)
 		}
 	}
 	if err != nil {

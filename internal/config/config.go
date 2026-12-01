@@ -13,20 +13,24 @@ import (
 	"strings"
 )
 
-const Version = "0.0.16"
+const Version = "0.0.17"
 
 type Config struct {
-	TrustedProxyIP bool   `json:"trustedProxyIP,omitempty"`
-	Listen         string `json:"listen"`
-	Origin         string `json:"origin"`
-	DataDir        string `json:"dataDir"`
-	CodexHome      string `json:"codexHome"`
-	IPCPath        string `json:"ipcPath"`
-	CodexBin       string `json:"codexBin,omitempty"`
-	SSHHost        string `json:"sshHost,omitempty"`
-	SSHUser        string `json:"sshUser,omitempty"`
-	SSHPort        int    `json:"sshPort,omitempty"`
-	SSHRemotePort  int    `json:"sshRemotePort,omitempty"`
+	TrustedProxyIP        bool     `json:"trustedProxyIP,omitempty"`
+	Listen                string   `json:"listen"`
+	Origin                string   `json:"origin"`
+	DataDir               string   `json:"dataDir"`
+	CodexHome             string   `json:"codexHome"`
+	IPCPath               string   `json:"ipcPath"`
+	CodexBin              string   `json:"codexBin,omitempty"`
+	AntigravityEnabled    *bool    `json:"antigravityEnabled,omitempty"`
+	AntigravityBin        string   `json:"antigravityBin,omitempty"`
+	AntigravityWorkspaces []string `json:"antigravityWorkspaces,omitempty"`
+	AntigravitySandbox    bool     `json:"antigravitySandbox,omitempty"`
+	SSHHost               string   `json:"sshHost,omitempty"`
+	SSHUser               string   `json:"sshUser,omitempty"`
+	SSHPort               int      `json:"sshPort,omitempty"`
+	SSHRemotePort         int      `json:"sshRemotePort,omitempty"`
 }
 
 func Load(path string) (Config, error) {
@@ -79,6 +83,16 @@ func (c *Config) Validate() error {
 	}
 	if c.DataDir == "" || !filepath.IsAbs(c.DataDir) || !filepath.IsAbs(c.CodexHome) {
 		return errors.New("dataDir and codexHome must be absolute")
+	}
+	if c.AntigravityBin != "" {
+		if !filepath.IsAbs(c.AntigravityBin) || strings.ContainsAny(c.AntigravityBin, "\r\n\x00") {
+			return errors.New("antigravityBin must be an absolute path")
+		}
+	}
+	for _, root := range c.AntigravityWorkspaces {
+		if root == "" || !filepath.IsAbs(root) || strings.ContainsAny(root, "\r\n\x00") {
+			return errors.New("antigravityWorkspaces entries must be absolute paths")
+		}
 	}
 	if c.IPCPath == "" {
 		if runtime.GOOS == "windows" {

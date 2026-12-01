@@ -19,7 +19,7 @@ import java.util.concurrent.TimeUnit
 data class Computer(val id: String, val name: String, val origin: String, val token: String, val remember: Boolean = true, val expires: Long = Long.MAX_VALUE) {
     override fun toString() = "Computer(id=$id, origin=$origin, token=<redacted>)"
 }
-data class ViewState(val steerTurnSupported: Boolean = false,
+data class ViewState(val steerTurnSupported: Boolean = false, val providers: List<JSONObject> = emptyList(),
     val lastNativeSyncAt: Long = 0, val reconnecting: Boolean = false, val upload: AttachmentTransfer? = null, val operationFailures: Map<String, JSONObject> = emptyMap(), val pendingOperations: Map<String, JSONObject> = emptyMap(), val sessionSync: JSONObject? = null, val uploadBusy: Boolean = false, val goalDraft: Boolean = false, val cached: Boolean = false, val readToken: String = "", val sharedReadSync: Boolean = false, val computers: List<Computer> = emptyList(), val current: Computer? = null, val status: String = "Disconnected", val sessions: List<JSONObject> = emptyList(), val projects: List<JSONObject> = emptyList(), val archived: Boolean = false, val project: String = "", val sessionSearch: String = "", val sessionLimit: Int = 100, val hasMore: Boolean = false, val threadArchived: Boolean = false, val thread: String? = null, val snapshot: JSONObject? = null, val historyPage: JSONObject? = null, val historyIndex: JSONObject? = null, val historyLoading: Boolean = false, val historyTarget: String? = null, val connected: Boolean = false, val error: String? = null, val pending: String? = null, val desktopConnected: Boolean = false, val catalog: JSONObject? = null, val skills: Set<String> = emptySet(), val draftRevision: Long = 0, val sendScrollRevision: Long = 0, val sendUserBefore: String? = null, val sequence: Long = -1, val notificationStatus: Map<String, String?> = emptyMap(), val notificationNavigation: Long = 0)
 
 class BridgeClient(context: Context) {
@@ -245,8 +245,10 @@ class BridgeClient(context: Context) {
                     check(event.getJSONObject("data").optString("device").isNotBlank())
                     val stableGeneration=generation
                     main.postDelayed({if(stableGeneration==generation && mutable.value.connected)retry=0},30000)
-                    update { it.copy(connected=true,status="Connected",steerTurnSupported=event.getJSONObject("data").optJSONArray("capabilities")?.let {values -> (0 until values.length()).any {values.optString(it)=="chat.steer.turn"}}==true,
-                        sharedReadSync=event.getJSONObject("data").optJSONArray("capabilities")?.let { values -> (0 until values.length()).any { values.optString(it)=="chat.read" } }==true) }
+                    val helloData=event.getJSONObject("data")
+                    val providers=objects(helloData.optJSONArray("providers")).ifEmpty { listOf(JSONObject().put("id","codex").put("name","Codex").put("available",true)) }
+                    update { it.copy(connected=true,status="Connected",providers=providers,steerTurnSupported=helloData.optJSONArray("capabilities")?.let {values -> (0 until values.length()).any {values.optString(it)=="chat.steer.turn"}}==true,
+                        sharedReadSync=helloData.optJSONArray("capabilities")?.let { values -> (0 until values.length()).any { values.optString(it)=="chat.read" } }==true) }
                     refresh();mutable.value.thread?.let { subscribe(it,reconnecting=true) };mutable.value.pendingOperations.keys.toList().forEach { checkPending(it) }
                 }
                 "result" -> calls.remove(event.optString("id"))?.invoke(event)
@@ -335,10 +337,12 @@ class BridgeClient(context: Context) {
         if(defaults.has("enabled")) saved.put("enabled",defaults.getBoolean("enabled"))
         if(before!=saved.toString()) newChatKey()?.let { store.put(it,saved.toString()) }
     }
-    fun createChat(project: String, inherit: Boolean = true, confirmFullAccess: Boolean = false) {
-        val saved=savedNewChat()?.takeIf { inherit && it.optJSONObject("options")!=null }
+    fun createChat(project: String, inherit: Boolean = true, confirmFullAccess: Boolean = false, provider: String = "codex") {
+        val isAntigravity = provider == "antigravity"
+        val saved=if (isAntigravity) null else savedNewChat()?.takeIf { inherit && it.optJSONObject("options")!=null }
         if(saved!=null && !createSettingsSupported) { reportError("请更新网关以沿用新建参数，或取消沿用并使用官方默认设置。");return }
         val fields=JSONObject().put("project",project)
+        if (provider.isNotBlank() && provider != "codex") fields.put("provider", provider)
         saved?.let {
             val source=it.getJSONObject("options")
             val options=JSONObject().put("model",source.getString("model")).put("effort",source.getString("effort")).put("permission",source.getString("permission"))
@@ -351,14 +355,16 @@ class BridgeClient(context: Context) {
         }
         val key=newChatKey()
         mutation("sessions.create",fields) { result ->
-        result.optString("id").takeIf { it.isNotBlank() }?.let { id ->
-            val record=JSONObject().put("thread",id)
-            saved?.let { record.put("options",it.getJSONObject("options"));if(it.opt("enabled") is Boolean) record.put("enabled",it.getBoolean("enabled")) }
-            key?.let { store.put(it,record.toString()) }
+        if (!isAntigravity) {
+            result.optString("id").takeIf { it.isNotBlank() }?.let { id ->
+                val record=JSONObject().put("thread",id)
+                saved?.let { record.put("options",it.getJSONObject("options"));if(it.opt("enabled") is Boolean) record.put("enabled",it.getBoolean("enabled")) }
+                key?.let { store.put(it,record.toString()) }
+            }
         }
         update { it.copy(archived=false,project="",sessionSearch="",sessionLimit=100) }
         result.optString("id").takeIf { it.isNotBlank() }?.let { subscribe(it) };refresh()
-        if(!result.optBoolean("desktopReady")&&!result.optBoolean("opening")) reportError("会话已创建，但尚未确认官方桌面接管。请在电脑上的 Codex 打开该会话；连接后将自动同步，不要重复创建。")
+        if(!isAntigravity && !result.optBoolean("desktopReady")&&!result.optBoolean("opening")) reportError("会话已创建，但尚未确认官方桌面接管。请在电脑上的 Codex 打开该会话；连接后将自动同步，不要重复创建。")
         result.optString("message").takeIf { it.isNotBlank() }?.let(::reportError)
     } }
     fun renameChat(name: String) {

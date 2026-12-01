@@ -937,5 +937,10 @@
   "配对暂不可用，请在电脑重新生成二维码后再试。": "Pairing is unavailable. Generate a new code on the computer before trying again.",
   "无法保存分组折叠状态，请重试。": "Could not save collapsed groups. Try again.",
   "电脑需保持 Codex 与 CXPalm 网关开启。生成一次性配对码后，App 扫码直接登录，也可使用账号密码登录。": "Keep Codex and the CXPalm gateway running on the computer. Scan a one-time code to sign in directly, or use an account and password.",
-  "扫描电脑新生成的配对码即可登录，也可手动输入地址和账号密码。": "Scan a fresh code from the computer to sign in, or enter the address, account and password manually."
+  "扫描电脑新生成的配对码即可登录，也可手动输入地址和账号密码。": "Scan a fresh code from the computer to sign in, or enter the address, account and password manually.",
+  "Codex (桌面)": "Codex (Desktop)",
+  "不可用": "Unavailable",
+  "该引擎当前不可用。": "This engine is currently unavailable.",
+  "通过本机官方 agy acp 独立托管会话，不接管桌面主聊天，审批按次确认。": "Managed locally through official agy acp without taking over desktop main chats. Approvals are per request.",
+  "正在工作…": "is working…"
 }

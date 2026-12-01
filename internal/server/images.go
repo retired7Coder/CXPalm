@@ -36,7 +36,7 @@ func (s *Server) image(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "image service busy", 429)
 		return
 	}
-	data, mime, err := s.Bridge.Image(ctx, q.Thread, q.Turn, q.Item, q.Image)
+	data, mime, err := s.router().Image(ctx, q.Thread, q.Turn, q.Item, q.Image)
 	if err != nil {
 		http.Error(w, "image unavailable or outside allowed image roots", 404)
 		return

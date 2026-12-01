@@ -38,6 +38,16 @@ func (h History) projects() projectMetadata {
 	}
 	return m
 }
+
+// KnownProjects returns read-only project metadata from local desktop state.
+func (b *Bridge) KnownProjects() map[string]Project {
+	m := b.History.projects()
+	out := make(map[string]Project, len(m.Projects))
+	for id, p := range m.Projects {
+		out[id] = Project{ID: id, Name: p.Name, Roots: append([]string{}, p.Roots...)}
+	}
+	return out
+}
 func (m projectMetadata) assign(s *Session) {
 	s.Status = "unknown"
 	s.ProjectID = "none"

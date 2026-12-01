@@ -17,22 +17,24 @@ import (
 )
 
 type Session struct {
-	Sequence     uint64         `json:"sequence,omitempty"`
-	LatestTurn   map[string]any `json:"latestTurn,omitempty"`
-	StatusSource string         `json:"statusSource,omitempty"`
-	ReadToken    string         `json:"readToken,omitempty"`
-	RolloutPath  string         `json:"-"`
-	ID           string         `json:"id"`
-	Title        string         `json:"title"`
-	CWD          string         `json:"cwd"`
-	Updated      int64          `json:"updated"`
-	Archived     bool           `json:"archived"`
-	ProjectID    string         `json:"projectId"`
-	ProjectName  string         `json:"projectName"`
-	Status       string         `json:"status"`
-	Unread       *bool          `json:"unread"`
-	LastReplyAt  int64          `json:"lastReplyAt"`
-	Live         bool           `json:"live"`
+	Provider     string          `json:"provider,omitempty"`
+	Capabilities map[string]bool `json:"capabilities,omitempty"`
+	Sequence     uint64          `json:"sequence,omitempty"`
+	LatestTurn   map[string]any  `json:"latestTurn,omitempty"`
+	StatusSource string          `json:"statusSource,omitempty"`
+	ReadToken    string          `json:"readToken,omitempty"`
+	RolloutPath  string          `json:"-"`
+	ID           string          `json:"id"`
+	Title        string          `json:"title"`
+	CWD          string          `json:"cwd"`
+	Updated      int64           `json:"updated"`
+	Archived     bool            `json:"archived"`
+	ProjectID    string          `json:"projectId"`
+	ProjectName  string          `json:"projectName"`
+	Status       string          `json:"status"`
+	Unread       *bool           `json:"unread"`
+	LastReplyAt  int64           `json:"lastReplyAt"`
+	Live         bool            `json:"live"`
 }
 
 var errSessionNotFound = errors.New("desktop session not found")
