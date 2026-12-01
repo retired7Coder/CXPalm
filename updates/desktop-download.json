@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "releaseLine": "fresh-001",
-  "build": 18,
+  "build": 19,
   "appId": "dev.cxpalm.desktop",
   "platform": "win32",
   "arch": "x64",
-  "version": "0.0.16",
-  "url": "https://github.com/702165405/CXPalm/releases/download/v0.0.16-build18/CXPalm-Setup-0.0.16-build18-x64.exe",
-  "size": 120892410,
-  "sha256": "74397ae2a4a37d414b1328b4a50978bb93f96f9e0d3354e1898fb3ac494581d3",
-  "notes": "CXPalm 0.0.16 / build18\r\n\r\n扫码改为直接免密配对：电脑启动网关后，在「连接与登录」主动生成两分钟有效、仅能使用一次的配对码。App 扫码后直接授权登录并加密保存 30 天登录凭据，无需输入账号密码；已授权设备可在电脑撤销，重新生成会使旧码失效。现有 HTTPS、来源校验及 IP 白名单继续生效，结果未知时不自动重试。\r\n\r\nAndroid 项目分组及「无项目」增加折叠和展开，保留分组名称及已加载数量；折叠状态按电脑保存，刷新和返回列表后继续保留。「按最近」显示完整列表。\r\n\r\n合并远端 Codex 兼容性更新，保留现有官方桌面版本、自动更新设置及 CLI 配置。本次部署不运行兼容性安装器，也不启动第二个会话执行器。"
+  "version": "0.0.17",
+  "url": "https://github.com/702165405/CXPalm/releases/download/v0.0.17-build19/CXPalm-Setup-0.0.17-build19-x64.exe",
+  "size": 121058147,
+  "sha256": "ef17c98d174ada62445694fffcf9708c9f4d1ee909b82f11ba3496a3b9c934c4",
+  "notes": "CXPalm 0.0.17 / build19\n\n新增合规 Antigravity ACP 多引擎接入：支持通过本机官方 `agy acp` 独立托管 Antigravity 会话（独立 `agv:` 命名空间），与官方 Codex 桌面主会话彻底隔离，绝不接管桌面主聊天或读取任何 Google 账号凭据。\n\n支持实时流式对话、公开思考摘要折叠、工具调用与文件 Diff 折叠、同轮引导（绑定轮次防错轮）、停止取消、按次交互式权限审批（屏蔽永久全局放行）、模型/思考强度切换、SQLite 本地历史持久化与分页、附件上传及 rooted 工作区文件/图片下载。\n\nWeb 与 Android 客户端新增新建会话引擎切换、Antigravity 列表徽标与 ACP 权限审批卡片，同时完整保留既有配置、设备授权、IP 白名单与 Codex 原生体验。"
 }
