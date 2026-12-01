@@ -75,6 +75,18 @@ async function main() {
       },
     })), 10);
 
+    const codexSession = () => ({
+      id: 'codex-only-1',
+      provider: 'codex',
+      title: 'Codex 专属会话',
+      cwd: '/workspace/codex',
+      projectId: 'proj-codex',
+      projectName: 'Codex Repo',
+      status: 'completed',
+      live: true,
+      updated: Math.floor(Date.now() / 1000),
+    });
+
     const agvSession = () => ({
       id: 'agv:test-1',
       provider: 'antigravity',
@@ -134,15 +146,18 @@ async function main() {
       if (q.method === 'notifications.subscribe') {
         ws.send(JSON.stringify({ id: q.id, type: 'result', data: { events: [], cursor: 'c1', scope: 'opted_in_chats' } }));
       } else if (q.method === 'sessions.browse') {
+        const items = q.provider === 'antigravity'
+          ? (createdProvider === 'antigravity' ? [agvSession()] : [])
+          : [codexSession()];
         ws.send(JSON.stringify({
           id: q.id,
           type: 'result',
           data: {
             observedAtMs: Date.now(),
-            items: createdProvider === 'antigravity' ? [agvSession()] : [],
+            items,
             projects: [{ id: 'proj-agv', name: 'Demo Workspace' }],
             hasMore: false,
-            sync: { total: 1, checked: 1, live: 1, scanning: false },
+            sync: { total: items.length, checked: items.length, live: items.length, scanning: false },
           },
         }));
       } else if (q.method === 'sessions.subscribe') {
@@ -170,16 +185,28 @@ async function main() {
 
   try {
     await page.goto(origin + '/cxpalm/');
-    await page.locator('#new-chat').waitFor({ state: 'visible' });
+    await page.locator('#provider-codex').waitFor({ state: 'visible' });
+    // Default Codex tab must show only Codex sessions and hide Antigravity Remote Control card.
+    await page.locator('.session-item[data-thread="codex-only-1"]').waitFor();
+    assert.equal(await page.locator('#antigravity-remote-card').isHidden(), true, 'Remote Control card must be hidden in Codex tab');
+
+    // Switch to Antigravity tab -> Codex session disappears, Remote Control card appears.
+    await page.locator('#provider-antigravity').click();
+    await page.locator('#antigravity-remote-card').waitFor({ state: 'visible' });
+    assert.equal(await page.locator('#open-antigravity-remote').getAttribute('href'), 'https://antigravity.google.com');
+    assert.equal(await page.locator('.session-item[data-thread="codex-only-1"]').count(), 0, 'Codex session leaked into Antigravity tab');
+
+    // New chat in Antigravity tab defaults to antigravity provider.
     await page.locator('#new-chat').click();
-    await page.locator('#new-provider').selectOption('antigravity');
+    assert.equal(await page.locator('#new-provider').inputValue(), 'antigravity');
     const note = await page.locator('#new-provider-note').innerText();
     assert.match(note, /agy acp/);
     await page.locator('#new-project').selectOption('proj-agv');
     await page.locator('#create-chat').click();
 
-    // Verify AGY badge appears in session list and Antigravity role label renders in transcript.
+    // Verify AGY badge appears in Antigravity tab and Codex session stays isolated.
     await page.locator('.session-item[data-thread="agv:test-1"] .provider-badge').filter({ hasText: 'AGY' }).waitFor();
+    assert.equal(await page.locator('.session-item[data-thread="codex-only-1"]').count(), 0);
     await page.locator('.message-head').filter({ hasText: 'Antigravity' }).waitFor();
     await page.locator('#turn-running').filter({ hasText: 'Antigravity 正在工作' }).waitFor();
 

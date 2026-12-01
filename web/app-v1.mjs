@@ -2,7 +2,7 @@ import {markdown} from './markdown-v1.mjs';
 import {seedHistoryIndex, Bridge, conversation, conversationRows, processLabel, processCounts, approvalDecisions, providerLabel, contextUsage, NotificationInbox, StateSequence, mergeSessionReadState, sessionSettings, changedSettings, newChatDefaults, turnElapsed, sessionElapsed, activeQuestionIndex, computerAddress, mergeHistoryTurns, extendHistory, sessionIndicator, effortLabel, ReadingCache, MediaCache, connectionPresentation, operationLabel, AttachmentUploads, activeTurnId} from './protocol-v1.mjs';
 
 const $ = id => document.getElementById(id);
-const state = {page:'chat',device:null,version:'',sessions:[],projects:[],archived:false,project:'',listLimit:100,listSubscription:null,hasMore:false,settingsBase:null,editGroup:null,selected:null,snapshot:null,desktop:false,reconnect:null,openTools:new Set(),catalog:{models:[],skills:[]},skills:new Set()};
+const state = {page:'chat',device:null,version:'',provider:'codex',sessions:[],projects:[],archived:false,project:'',listLimit:100,listSubscription:null,hasMore:false,settingsBase:null,editGroup:null,selected:null,snapshot:null,desktop:false,reconnect:null,openTools:new Set(),catalog:{models:[],skills:[]},skills:new Set()};
 let connectAttempt = 0;
 let inbox;
 let readAttempt;
@@ -455,9 +455,18 @@ function collapsedProjects() {
   }
   return projectCollapse.get(scope);
 }
+function renderProviderTabs() {
+  const isAgv=state.provider==='antigravity';
+  $('provider-codex')?.classList.toggle('selected',!isAgv);
+  $('provider-codex')?.setAttribute('aria-selected',String(!isAgv));
+  $('provider-antigravity')?.classList.toggle('selected',isAgv);
+  $('provider-antigravity')?.setAttribute('aria-selected',String(isAgv));
+  if($('antigravity-remote-card'))$('antigravity-remote-card').hidden=!isAgv;
+}
 function renderLists() {
+  renderProviderTabs();
   const query=$('search').value.trim().toLocaleLowerCase();
-  const rows=state.sessions.filter(item=>`${item.title||''} ${item.cwd||''} ${item.projectName||''}`.toLocaleLowerCase().includes(query));
+  const rows=state.sessions.filter(item=>(item.provider||'codex')===state.provider && `${item.title||''} ${item.cwd||''} ${item.projectName||''}`.toLocaleLowerCase().includes(query));
   const nodes=[];const groups=new Map();
   const existing=new Map([...$('session-list').querySelectorAll('.session-row')].map(row=>[row.querySelector('.session-item').dataset.thread,row]));
   for(const item of rows){const key=$('list-mode').value==='projects'?(item.projectId||'none'):'';if(!groups.has(key))groups.set(key,[]);groups.get(key).push(item);}
@@ -497,7 +506,7 @@ function renderLists() {
       if(!button.parentNode)row.append(button);nodes.push(row);
     }
   }
-  if(!nodes.length)nodes.push(text('p',state.archived?'没有已归档会话':'没有匹配的会话','sidebar-note'));
+  if(!nodes.length)nodes.push(text('p',state.archived?'没有已归档会话':state.provider==='antigravity'?'暂无 CXPalm 托管的 Antigravity 会话。点击上方打开官方 Remote Control 查看桌面端会话，或点击「＋ 新建」创建 ACP 会话。':'没有匹配的会话','sidebar-note'));
   const list=$('session-list'),wanted=new Set(nodes);
   for(const node of [...list.children])if(!wanted.has(node))node.remove();
   nodes.forEach((node,index)=>{if(list.children[index]!==node)list.insertBefore(node,list.children[index]||null);});
@@ -523,7 +532,7 @@ function applySessionPage(page){
 }
 async function refreshLists(){
   const ticket=crypto.randomUUID();state.listSubscription=ticket;
-  const fields={archived:state.archived,project:state.project,text:$('search').value.trim(),limit:state.listLimit};
+  const fields={provider:state.provider,archived:state.archived,project:state.project,text:$('search').value.trim(),limit:state.listLimit};
   const page=await bridge.command('sessions.browse',fields);
   if(ticket!==state.listSubscription)return;
   applySessionPage(page);
@@ -1091,6 +1100,7 @@ let searchTimer;
 listen('search','input',()=>{renderLists();clearTimeout(searchTimer);searchTimer=setTimeout(()=>run(()=>{state.listLimit=100;return refreshLists();}),250);});
 listen('project-filter','change',()=>{state.project=$('project-filter').value;state.listLimit=100;return refreshLists();});
 listen('list-mode','change',renderLists);
+for(const [id,provider] of [['provider-codex','codex'],['provider-antigravity','antigravity']])listen(id,'click',()=>{if(state.provider===provider)return;state.provider=provider;state.project='';state.listLimit=100;renderProviderTabs();if($('new-provider')){$('new-provider').value=provider;renderNewChat();}return refreshLists();});
 for(const [id,archived] of [['active-chats',false],['archived-chats',true]])listen(id,'click',()=>{state.archived=archived;state.listLimit=100;for(const key of ['active-chats','archived-chats']){const selected=key===id;$(key).classList.toggle('selected',selected);$(key).setAttribute('aria-pressed',String(selected));}return refreshLists();});
 listen('load-more','click',()=>{state.listLimit=Math.min(5000,state.listLimit+100);return refreshLists();});
 function newChatKey(){return bridge.device?`cxpalm:new-chat:${bridge.device.id}`:null;}
@@ -1133,7 +1143,7 @@ function renderNewChat(){
   $('new-chat-full-access').hidden=!(inherit&&saved.options.permission==='full');
 }
 listen('new-provider','change',()=>{renderNewChat();renderControls();});
-listen('new-chat','click',()=>{$('new-chat-panel').hidden=!$('new-chat-panel').hidden;if(state.project&&state.project!=='none')$('new-project').value=state.project;$('inherit-new-chat').checked=true;$('confirm-new-chat-full-access').checked=false;renderProviders();renderControls();});
+listen('new-chat','click',()=>{$('new-chat-panel').hidden=!$('new-chat-panel').hidden;if(state.project&&state.project!=='none')$('new-project').value=state.project;$('inherit-new-chat').checked=true;$('confirm-new-chat-full-access').checked=false;renderProviders();if($('new-provider')){$('new-provider').value=state.provider;renderNewChat();}renderControls();});
 listen('inherit-new-chat','change',()=>{$('confirm-new-chat-full-access').checked=false;renderNewChat();});
 listen('new-project','change',renderControls);
 listen('cancel-create','click',()=>{$('new-chat-panel').hidden=true;});
@@ -1154,6 +1164,7 @@ listen('create-chat','click',async()=>{
   $('new-chat-panel').hidden=true;state.archived=false;state.project='';state.listLimit=100;
   $('active-chats').classList.add('selected');$('active-chats').setAttribute('aria-pressed','true');$('archived-chats').classList.remove('selected');$('archived-chats').setAttribute('aria-pressed','false');
   const createdProvider=receipt.result?.provider||provider;
+  state.provider=createdProvider;renderProviderTabs();
   if(receipt.result?.id)await selectChat({id:receipt.result.id,title:createdProvider==='antigravity'?'Antigravity 新会话':'新建会话',archived:false,provider:createdProvider});run(refreshLists);if(createdProvider==='codex'&&receipt.result?.desktopReady===false&&!receipt.result?.opening)report('会话已创建，但尚未确认官方桌面接管。请在电脑上的 Codex 打开该会话；连接后将自动同步，不要重复创建。');
   if(receipt.result?.message)report(receipt.result.message);
 });

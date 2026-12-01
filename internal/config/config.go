@@ -13,7 +13,7 @@ import (
 	"strings"
 )
 
-const Version = "0.0.17"
+const Version = "0.0.18"
 
 type Config struct {
 	TrustedProxyIP        bool     `json:"trustedProxyIP,omitempty"`

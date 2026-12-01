@@ -1,7 +1,7 @@
 {
   "name": "cxpalm-desktop",
   "productName": "CXPalm",
-  "version": "0.0.17",
+  "version": "0.0.18",
   "private": true,
   "description": "CXPalm local desktop control center",
   "author": "CXPalm",
@@ -78,8 +78,8 @@
       "allowElevation": false,
       "allowToChangeInstallationDirectory": true,
       "deleteAppDataOnUninstall": false,
-      "artifactName": "CXPalm-Setup-0.0.17-build19-${arch}.${ext}"
+      "artifactName": "CXPalm-Setup-0.0.18-build20-${arch}.${ext}"
     }
   },
-  "releaseBuild": 19
+  "releaseBuild": 20
 }

@@ -942,5 +942,10 @@
   "不可用": "Unavailable",
   "该引擎当前不可用。": "This engine is currently unavailable.",
   "通过本机官方 agy acp 独立托管会话，不接管桌面主聊天，审批按次确认。": "Managed locally through official agy acp without taking over desktop main chats. Approvals are per request.",
-  "正在工作…": "is working…"
+  "正在工作…": "is working…",
+  "Antigravity 桌面会话": "Antigravity desktop sessions",
+  "查看和操控电脑 Antigravity App 中的所有已有会话，请使用官方 Remote Control（需先在电脑 Antigravity 的 Settings → Application 中开启）。": "To view and control existing sessions in Antigravity App on your computer, use official Remote Control (enable it under Settings -> Application in Antigravity).",
+  "打开官方 Remote Control ↗": "Open official Remote Control ↗",
+  "暂无 Antigravity 托管会话": "No managed Antigravity sessions yet",
+  "点击上方打开官方 Remote Control 查看桌面端会话，或点击「＋ 新建」创建 ACP 会话。": "Open official Remote Control above for desktop sessions, or tap + New to start an ACP session."
 }

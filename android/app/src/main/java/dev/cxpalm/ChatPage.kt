@@ -1,5 +1,7 @@
 package dev.cxpalm
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.Velocity
@@ -60,6 +62,7 @@ fun sessionDate(session: JSONObject): String {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable fun SessionsPage(state: ViewState, client: BridgeClient) {
+    val context = LocalContext.current
     var search by rememberSaveable(state.current?.id) { mutableStateOf(state.sessionSearch) }
     var grouped by rememberSaveable { mutableStateOf(true) }
     var collapsedProjects by remember(state.current?.origin) { mutableStateOf(client.collapsedProjects()) }
@@ -70,11 +73,14 @@ fun sessionDate(session: JSONObject): String {
     val newChatDefaults=remember(state.current?.id,creating) { client.savedNewChat() }
     val newChatOptions=newChatDefaults?.optJSONObject("options")
     var unreadOnly by rememberSaveable(state.current?.id) { mutableStateOf(false) }
-    var newProvider by remember(state.current?.id, creating) { mutableStateOf("codex") }
+    var newProvider by remember(state.current?.id, state.providerFilter, creating) { mutableStateOf(state.providerFilter) }
     var newProject by remember(state.current?.id, creating) { mutableStateOf(state.project.takeIf { it.isNotBlank() } ?: "none") }
     LaunchedEffect(search) { if(search!=state.sessionSearch) { kotlinx.coroutines.delay(250); client.sessionFilter(search=search) } }
-    val groups=remember(state.sessions,grouped,unreadOnly,state.archived,collapsedProjects) {
-        sessionProjectGroups(state.sessions,grouped,unreadOnly,state.archived,collapsedProjects)
+    val scopedSessions = remember(state.sessions, state.providerFilter) {
+        state.sessions.filter { (it.optString("provider").ifBlank { "codex" }) == state.providerFilter }
+    }
+    val groups=remember(scopedSessions,grouped,unreadOnly,state.archived,collapsedProjects) {
+        sessionProjectGroups(scopedSessions,grouped,unreadOnly,state.archived,collapsedProjects)
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom=16.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
         item("heading") { Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
@@ -82,6 +88,22 @@ fun sessionDate(session: JSONObject): String {
             TextButton(onClick={creating=!creating},enabled=state.connected,modifier=Modifier.padding(top=12.dp)) {Text(tr("＋ 新建"))}
             TextButton(onClick=client::refresh,enabled=state.connected,modifier=Modifier.padding(top=12.dp)) {Text(tr("刷新"))}
         } }
+        item("provider-switch") { FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected=state.providerFilter=="codex",onClick={if(state.providerFilter!="codex") client.sessionFilter(providerFilter="codex")},label={Text("Codex")})
+            FilterChip(selected=state.providerFilter=="antigravity",onClick={if(state.providerFilter!="antigravity") client.sessionFilter(providerFilter="antigravity")},label={Text("Antigravity")})
+        } }
+        if (state.providerFilter == "antigravity") item("antigravity-remote-control") {
+            Surface(shape=MaterialTheme.shapes.large,color=MaterialTheme.colorScheme.surfaceVariant.copy(alpha=.55f),border=androidx.compose.foundation.BorderStroke(1.dp,MaterialTheme.colorScheme.primary.copy(alpha=.30f))) {
+                Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                    Text(tr("Antigravity 桌面会话"),style=MaterialTheme.typography.titleSmall)
+                    Text(tr("查看和操控电脑 Antigravity App 中的所有已有会话，请使用官方 Remote Control（需先在电脑 Antigravity 的 Settings → Application 中开启）。"),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    Button(onClick={
+                        try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://antigravity.google.com"))) }
+                        catch (_: Exception) { client.reportError("无法打开浏览器，请手动访问 https://antigravity.google.com") }
+                    }) { Text(tr("打开官方 Remote Control ↗")) }
+                }
+            }
+        }
         sessionSyncIssue(state.sessionSync,state.connected)?.let { issue ->
             item("sync") { Text(issue,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.error) }
         }
@@ -178,7 +200,7 @@ fun sessionDate(session: JSONObject): String {
             }
         }
         if(state.hasMore) item("more") {TextButton(onClick=client::moreSessions,enabled=state.connected && state.sessionLimit<5000) {Text(if(state.sessionLimit>=5000) tr("已加载 5000 条，请用项目或搜索缩小范围") else tr("加载更多"))}}
-        if(groups.isEmpty()) item("empty") {EmptyState(if(state.archived) tr("没有已归档会话") else tr("没有匹配的会话"),tr("可切换项目、归档范围，或使用其他关键词。"))}
+        if(groups.isEmpty()) item("empty") {EmptyState(if(state.archived) tr("没有已归档会话") else if(state.providerFilter=="antigravity") tr("暂无 Antigravity 托管会话") else tr("没有匹配的会话"),if(state.providerFilter=="antigravity") tr("点击上方打开官方 Remote Control 查看桌面端会话，或点击「＋ 新建」创建 ACP 会话。") else tr("可切换项目、归档范围，或使用其他关键词。"))}
         item("legend") {Text(tr("绿：进行中；蓝：未读；橙：待确认或未读中断；红：未读失败。已读且空闲、状态未同步的会话不显示点。"),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
     }
 }

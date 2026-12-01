@@ -19,7 +19,7 @@ import java.util.concurrent.TimeUnit
 data class Computer(val id: String, val name: String, val origin: String, val token: String, val remember: Boolean = true, val expires: Long = Long.MAX_VALUE) {
     override fun toString() = "Computer(id=$id, origin=$origin, token=<redacted>)"
 }
-data class ViewState(val steerTurnSupported: Boolean = false, val providers: List<JSONObject> = emptyList(),
+data class ViewState(val steerTurnSupported: Boolean = false, val providers: List<JSONObject> = emptyList(), val providerFilter: String = "codex",
     val lastNativeSyncAt: Long = 0, val reconnecting: Boolean = false, val upload: AttachmentTransfer? = null, val operationFailures: Map<String, JSONObject> = emptyMap(), val pendingOperations: Map<String, JSONObject> = emptyMap(), val sessionSync: JSONObject? = null, val uploadBusy: Boolean = false, val goalDraft: Boolean = false, val cached: Boolean = false, val readToken: String = "", val sharedReadSync: Boolean = false, val computers: List<Computer> = emptyList(), val current: Computer? = null, val status: String = "Disconnected", val sessions: List<JSONObject> = emptyList(), val projects: List<JSONObject> = emptyList(), val archived: Boolean = false, val project: String = "", val sessionSearch: String = "", val sessionLimit: Int = 100, val hasMore: Boolean = false, val threadArchived: Boolean = false, val thread: String? = null, val snapshot: JSONObject? = null, val historyPage: JSONObject? = null, val historyIndex: JSONObject? = null, val historyLoading: Boolean = false, val historyTarget: String? = null, val connected: Boolean = false, val error: String? = null, val pending: String? = null, val desktopConnected: Boolean = false, val catalog: JSONObject? = null, val skills: Set<String> = emptySet(), val draftRevision: Long = 0, val sendScrollRevision: Long = 0, val sendUserBefore: String? = null, val sequence: Long = -1, val notificationStatus: Map<String, String?> = emptyMap(), val notificationNavigation: Long = 0)
 
 class BridgeClient(context: Context) {
@@ -314,7 +314,7 @@ class BridgeClient(context: Context) {
     }
     fun refresh() {
         val s=mutable.value; val ticket=UUID.randomUUID().toString();listSubscription=ticket
-        val fields=JSONObject().put("archived",s.archived).put("project",s.project).put("text",s.sessionSearch).put("limit",s.sessionLimit)
+        val fields=JSONObject().put("provider",s.providerFilter).put("archived",s.archived).put("project",s.project).put("text",s.sessionSearch).put("limit",s.sessionLimit)
         command("sessions.browse",JSONObject(fields.toString())) { event ->
             if(ticket==listSubscription) {
                 event.optJSONObject("data")?.let(::sessionPage)
@@ -322,8 +322,9 @@ class BridgeClient(context: Context) {
             }
         }
     }
-    fun sessionFilter(search: String=mutable.value.sessionSearch, archived: Boolean=mutable.value.archived, project: String=mutable.value.project) {
-        update { it.copy(sessionSearch=search, archived=archived, project=project, sessionLimit=100) };refresh()
+    fun sessionFilter(search: String=mutable.value.sessionSearch, archived: Boolean=mutable.value.archived, project: String=mutable.value.project, providerFilter: String=mutable.value.providerFilter) {
+        val switchedProvider = providerFilter != mutable.value.providerFilter
+        update { it.copy(providerFilter=providerFilter, sessionSearch=search, archived=archived, project=if(switchedProvider) "" else project, sessionLimit=100, sessions=if(switchedProvider) emptyList() else it.sessions) };refresh()
     }
     fun moreSessions() { update { it.copy(sessionLimit=(it.sessionLimit+100).coerceAtMost(5000)) };refresh() }
     private fun newChatKey() = mutable.value.current?.let { "new-chat:${it.id}:${it.origin}" }
@@ -362,7 +363,7 @@ class BridgeClient(context: Context) {
                 key?.let { store.put(it,record.toString()) }
             }
         }
-        update { it.copy(archived=false,project="",sessionSearch="",sessionLimit=100) }
+        update { it.copy(providerFilter=if(isAntigravity) "antigravity" else "codex",archived=false,project="",sessionSearch="",sessionLimit=100) }
         result.optString("id").takeIf { it.isNotBlank() }?.let { subscribe(it) };refresh()
         if(!isAntigravity && !result.optBoolean("desktopReady")&&!result.optBoolean("opening")) reportError("会话已创建，但尚未确认官方桌面接管。请在电脑上的 Codex 打开该会话；连接后将自动同步，不要重复创建。")
         result.optString("message").takeIf { it.isNotBlank() }?.let(::reportError)
